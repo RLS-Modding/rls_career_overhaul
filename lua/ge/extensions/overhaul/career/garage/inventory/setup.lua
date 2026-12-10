@@ -222,6 +222,7 @@ function setup.new(inputs)
     inputs.state.lastFailedSpawnPos = nil
     inputs.state.hardcoreStarterGranted = false
     inputs.state.challengeStarterGranted = false
+    inputs.state.challengeStarterRetryNotified = false
 
     local saveSlot, savePath = overhaul_career_saveSystem.getCurrentProfile()
     if not saveSlot or not savePath then return end
@@ -492,6 +493,7 @@ function setup.new(inputs)
     if not newCareerSave then
       restoreWalkingPosition(levelName, justSwitched)
       extensions.hook("onOverhaulEnterVehicleFinished", inputs.state.currentVehicle)
+      starterGift.retryPending()
       return
     end
     inputs.state.saveCareer = 0
@@ -646,6 +648,17 @@ function setup.new(inputs)
     trySetupInventory("onOverhaulActive setupInventory threw: ")
   end
 
+  local function tryRetryChallengeStarter(errorPrefix)
+    local ok, err = pcall(starterGift.retryPending)
+    if not ok then log("E", "career.inventory", errorPrefix .. tostring(err)) end
+  end
+
+  -- The challenge can be restored after inventory setup finished, so a pending starter is retried then.
+  local function onOverhaulChallengeRestored()
+    if not overhaul_career_career.isActive() then return end
+    tryRetryChallengeStarter("onOverhaulChallengeRestored challenge starter retry threw: ")
+  end
+
   local function onWorldReadyState(state)
     if state ~= 2 or not overhaul_career_career.isActive() then return end
     local errorPrefix
@@ -660,6 +673,7 @@ function setup.new(inputs)
       errorPrefix = "onWorldReadyState walk restore threw: "
     else
       if commands.isFreeCamera() then helpers.ensureGameCameraWithRetry() end
+      tryRetryChallengeStarter("onWorldReadyState challenge starter retry threw: ")
       return
     end
     inputs.state.inventorySetupDone = false
@@ -670,6 +684,7 @@ function setup.new(inputs)
     applyPendingMigration = applyPendingMigration,
     onExtensionLoaded = onExtensionLoaded,
     onOverhaulActive = onOverhaulActive,
+    onOverhaulChallengeRestored = onOverhaulChallengeRestored,
     onWorldReadyState = onWorldReadyState,
     bindInputs = function(inputs)
       helpers.bumpAllGenerations = inputs.bumpAllGenerations

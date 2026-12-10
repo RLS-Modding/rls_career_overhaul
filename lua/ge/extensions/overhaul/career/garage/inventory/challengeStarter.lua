@@ -6,7 +6,7 @@
 -- RLS modifications: Copyright (C) RLS Modding
 
 -- Starter gifts for new careers: the shared worn-out inventory entry and the challenge starter vehicle.
--- Read in order: inventory entry, challenge starter selection, placement, spawning, grant and setup retries.
+-- Read in order: inventory entry, challenge starter selection, placement, spawning, grant, setup and load retries.
 local challengeStarter = {}
 local levelData = require('overhaul/lib/world/levelData')
 local challengeStartRules = require('overhaul/career/start/challengeStartRules')
@@ -45,13 +45,22 @@ function challengeStarter.new(inputs)
   end
 
   -- Challenge starter ------------------------------------------------------------------------------
-  -- Setup can run again before the new save is first written, so the grant is remembered for this load.
+  -- The challenge saves whether its gift is still pending, so a failed delivery is retried on a later load.
+  -- Setup can run again before the new save is first written, so this load also remembers its own grant.
 
-  local function owedChallengeStarter()
+  local function starterChallenge()
     local challengeModes = overhaul_career_challengeModes
     if not (challengeModes and challengeModes.isChallengeActive()) then return nil end
     local challenge = challengeModes.getActiveChallenge()
     if not (challenge and type(challenge.starterVehicles) == "table" and #challenge.starterVehicles > 0) then return nil end
+    return challenge
+  end
+
+  -- Hardcore careers get the hardcore beater instead, so they never owe the challenge's car.
+  local function owedChallengeStarter()
+    if overhaul_career_career.hardcoreMode then return nil end
+    local challenge = starterChallenge()
+    if not (challenge and challenge.starterVehiclePending) then return nil end
     return challenge
   end
 
@@ -148,62 +157,84 @@ function challengeStarter.new(inputs)
     return veh
   end
 
-  -- Returns true when the gift was delivered, false when it never will be, nil when the setup should retry.
-  local function grantChallengeStarter(challenge, levelName)
-    local placement = placeChallengeStarterPlayer(levelName)
-    if not placement then return nil end
-
+  -- Delivers the gift at placement. Returns "granted", "none" when no listed config exists (final),
+  -- or "retry" when the car could not be spawned or owned; the gift then stays pending.
+  local function deliverChallengeStarter(challenge, placement)
     local starter = pickChallengeStarter(challenge)
     if not starter then
       log("E", "career.inventory", "Challenge starter: no listed vehicle config exists")
-      return false
+      overhaul_career_challengeModes.resolveStarterVehicle()
+      return "none"
     end
 
     local veh = spawnChallengeStarter(starter, placement)
     if not veh then
       log("E", "career.inventory", "Challenge starter: could not spawn " .. starter.config)
-      return false
+      return "retry"
     end
     -- A gift that cannot be owned must not stay in the world as a free, unsaved car.
     if not addStarterToInventory(veh) then
       log("E", "career.inventory", "Challenge starter spawned but failed to enter inventory")
       veh:delete()
-      return false
+      return "retry"
     end
 
+    overhaul_career_challengeModes.resolveStarterVehicle()
     inputs.state.challengeStarterGranted = true
     log("I", "career.inventory", "Challenge starter granted: " .. starter.config)
-    return true
+    return "granted"
   end
 
+  local function reportDelivery(outcome)
+    if outcome == "none" then
+      ui_message("Your starter car couldn't be delivered, so you're starting without one.", nil, "vehicleInventory")
+    elseif outcome == "retry" and not inputs.state.challengeStarterRetryNotified then
+      inputs.state.challengeStarterRetryNotified = true
+      ui_message("Your starter car couldn't be delivered yet. It will be delivered shortly, or at the latest the next time you load this career.", nil, "vehicleInventory")
+    end
+  end
+
+  -- New careers place the player first, so the gift can take the starting garage's parking.
   local function finalizeChallengeStarter(challenge, levelName)
     if inputs.state.challengeStarterGranted then
       log("I", "career.inventory", "setupInventory retry: challenge starter already granted")
       if not placeChallengeStarterPlayer(levelName) then inputs.state.inventorySetupDone = false end
       return
     end
-    local granted = grantChallengeStarter(challenge, levelName)
-    if granted == nil then
+    local placement = placeChallengeStarterPlayer(levelName)
+    if not placement then
       inputs.state.inventorySetupDone = false
-    elseif not granted then
-      ui_message("Your starter car couldn't be delivered, so you're starting without one.", nil, "vehicleInventory")
-      teleportPlayerToStartingGarage(levelName)
+      return
     end
+    reportDelivery(deliverChallengeStarter(challenge, placement))
   end
 
   -- Public API ------------------------------------------------------------------------------------
 
-  -- Returns true when the active challenge owes a starter vehicle and this call handled its placement.
+  -- Returns true when the active challenge has a starter vehicle and this call handled the new career's placement.
   local function finalize(levelName)
     local challenge = owedChallengeStarter()
+    if not challenge and inputs.state.challengeStarterGranted then challenge = starterChallenge() end
     if not challenge then return false end
     finalizeChallengeStarter(challenge, levelName)
     return true
   end
 
+  -- Retries a pending gift once the player is placed, next to wherever they are; the player is never moved.
+  local function retryPending()
+    if not inputs.state.inventorySetupDone then return end
+    local challenge = owedChallengeStarter()
+    if not challenge then return end
+    local placement = spawnAheadOfPlayer()
+    if not placement then return end
+    log("I", "career.inventory", "Retrying pending challenge starter delivery")
+    reportDelivery(deliverChallengeStarter(challenge, placement))
+  end
+
   return {
     addStarterToInventory = addStarterToInventory,
     finalize = finalize,
+    retryPending = retryPending,
   }
 end
 

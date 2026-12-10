@@ -190,6 +190,8 @@ local function loadChallengeData(currentSavePath)
   activeChallenge = deepcopy(challengeData.activeChallenge)
   notifyDifficultyMode(true)
   applyChallengeEconomy(activeChallenge.economyAdjuster)
+  -- Inventory setup can run before this restore, so it hears when a pending starter vehicle becomes known.
+  extensions.hook("onOverhaulChallengeRestored")
 
   local winConditionInfo = parts.catalog.getWinConditionInfo(activeChallenge.winCondition)
   guihooks.trigger("challenge:started", {
@@ -235,6 +237,10 @@ local function startChallenge(challengeId)
   activeChallenge = deepcopy(challenge)
   activeChallenge.startedAt = os.time()
   activeChallenge.simulationTimeSpent = 0
+  -- Saved with the challenge, so a gift that fails is retried on a later load and never granted twice.
+  if type(challenge.starterVehicles) == "table" and #challenge.starterVehicles > 0 then
+    activeChallenge.starterVehiclePending = true
+  end
   notifyDifficultyMode(true)
   applyChallengeEconomy(challenge.economyAdjuster)
 
@@ -274,6 +280,13 @@ end
 
 local function isChallengeActive()
   return activeChallenge ~= nil
+end
+
+-- Called once the starter vehicle was delivered, or can never be because none of its configs exist.
+local function resolveStarterVehicle()
+  if not activeChallenge then return false end
+  activeChallenge.starterVehiclePending = nil
+  return true
 end
 
 local function checkWinCondition()
@@ -364,6 +377,7 @@ M.getWinConditions = parts.catalog.getWinConditions
 M.startChallenge = startChallenge
 M.getActiveChallenge = getActiveChallenge
 M.isChallengeActive = isChallengeActive
+M.resolveStarterVehicle = resolveStarterVehicle
 M.discoverChallenges = parts.catalog.discoverChallenges
 M.getChallengeEditorData = parts.editor.getChallengeEditorData
 M.getChallengeDropdownData = parts.editor.getChallengeDropdownData
