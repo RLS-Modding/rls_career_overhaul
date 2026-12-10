@@ -11,6 +11,7 @@ local setup = {}
 local serializedTable = require('overhaul/lib/save/serializedTable')
 local vehicleMap = require('overhaul/career/garage/inventory/vehicleMap')
 local levelData = require('overhaul/lib/world/levelData')
+local challengeStarterGift = require('overhaul/career/garage/inventory/challengeStarter')
 
 function setup.new(inputs)
   -- State -----------------------------------------------------------------------------------------
@@ -220,6 +221,8 @@ function setup.new(inputs)
     inputs.state.inventorySetupDone = false
     inputs.state.lastFailedSpawnPos = nil
     inputs.state.hardcoreStarterGranted = false
+    inputs.state.challengeStarterGranted = false
+    inputs.state.challengeStarterRetryNotified = false
 
     local saveSlot, savePath = overhaul_career_saveSystem.getCurrentProfile()
     if not saveSlot or not savePath then return end
@@ -410,6 +413,14 @@ function setup.new(inputs)
     return helpers.teleportWalkFallback(getCurrentLevelIdentifier(), placement.pos, placement.rot)
   end
 
+  -- teleportWalkFallback is bound after construction, so the gift reaches it through this closure.
+  local starterGift = challengeStarterGift.new({
+    M = M,
+    state = inputs.state,
+    teleportPlayerToStartingGarage = teleportPlayerToStartingGarage,
+    positionPlayer = function(placement) return positionHardcorePlayer(placement) end,
+  })
+
   local function pickHardcoreStarterInfo()
     local eligibleVehicles = util_configListGenerator.getEligibleVehicles(false, false)
     local hardcoreFilter = {
@@ -451,21 +462,9 @@ function setup.new(inputs)
   end
 
   local function addHardcoreStarterToInventory(veh)
-    local mileage = 900000 * 1609.344
-    veh:queueLuaCommand(string.format("partCondition.initConditions(nil, %d, nil, %f)", mileage, 0.5))
-    local inventoryId = M.addVehicle(veh:getID(), nil, {
-      starter = true
-    })
-    if not inventoryId then
+    if not starterGift.addStarterToInventory(veh) then
       log("E", "career.inventory", "Hardcore starter vehicle spawned but failed to enter inventory")
-      return
     end
-    -- Starter cars are gifts, not insured purchases.
-    extensions.hook("onOverhaulVehicleAddedToInventory", {
-      inventoryId = inventoryId,
-      purchaseData = {insuranceId = -1},
-    })
-    overhaul_career_career.setBoughtStarterVehicle(true)
   end
 
   local function grantHardcoreStarter(playerSpawn, vehicleSpawn)
@@ -494,6 +493,7 @@ function setup.new(inputs)
     if not newCareerSave then
       restoreWalkingPosition(levelName, justSwitched)
       extensions.hook("onOverhaulEnterVehicleFinished", inputs.state.currentVehicle)
+      starterGift.retryPending()
       return
     end
     inputs.state.saveCareer = 0
@@ -512,7 +512,9 @@ function setup.new(inputs)
         teleportPlayerToStartingGarage(levelName)
       end
     else
-      teleportPlayerToStartingGarage(levelName)
+      if not starterGift.finalize(levelName) then
+        teleportPlayerToStartingGarage(levelName)
+      end
       overhaul_career_garage_garageManager.purchaseDefaultGarage()
     end
   end
@@ -646,6 +648,17 @@ function setup.new(inputs)
     trySetupInventory("onOverhaulActive setupInventory threw: ")
   end
 
+  local function tryRetryChallengeStarter(errorPrefix)
+    local ok, err = pcall(starterGift.retryPending)
+    if not ok then log("E", "career.inventory", errorPrefix .. tostring(err)) end
+  end
+
+  -- The challenge can be restored after inventory setup finished, so a pending starter is retried then.
+  local function onOverhaulChallengeRestored()
+    if not overhaul_career_career.isActive() then return end
+    tryRetryChallengeStarter("onOverhaulChallengeRestored challenge starter retry threw: ")
+  end
+
   local function onWorldReadyState(state)
     if state ~= 2 or not overhaul_career_career.isActive() then return end
     local errorPrefix
@@ -660,6 +673,7 @@ function setup.new(inputs)
       errorPrefix = "onWorldReadyState walk restore threw: "
     else
       if commands.isFreeCamera() then helpers.ensureGameCameraWithRetry() end
+      tryRetryChallengeStarter("onWorldReadyState challenge starter retry threw: ")
       return
     end
     inputs.state.inventorySetupDone = false
@@ -670,6 +684,7 @@ function setup.new(inputs)
     applyPendingMigration = applyPendingMigration,
     onExtensionLoaded = onExtensionLoaded,
     onOverhaulActive = onOverhaulActive,
+    onOverhaulChallengeRestored = onOverhaulChallengeRestored,
     onWorldReadyState = onWorldReadyState,
     bindInputs = function(inputs)
       helpers.bumpAllGenerations = inputs.bumpAllGenerations
