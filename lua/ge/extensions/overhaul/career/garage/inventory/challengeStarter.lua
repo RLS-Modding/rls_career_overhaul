@@ -114,8 +114,10 @@ function challengeStarter.new(inputs)
   local function placeChallengeStarterPlayer(levelName)
     local garageId = overhaul_career_garage_garageManager.getPrimaryStartingGarageId(levelName)
     if garageId then
-      if not teleportPlayerToStartingGarage(levelName) then return nil end
-      return garageVehicleSpawn(garageId) or spawnAheadOfPlayer()
+      -- The teleport can fall back to another spot; the garage's parking only fits when the player reached it.
+      local placedAt = teleportPlayerToStartingGarage(levelName)
+      if not placedAt then return nil end
+      return (placedAt == garageId and garageVehicleSpawn(garageId)) or spawnAheadOfPlayer()
     end
     local playerSpawn, vehicleSpawn = configuredStarterSpawns(levelName)
     if playerSpawn then
