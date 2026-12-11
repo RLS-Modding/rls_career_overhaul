@@ -266,6 +266,12 @@ local function enqueueJson(filename, obj, pretty, precision, tempFileName, fallb
   end, "json"), captured
 end
 
+-- Renames, copies and removals bypass the JSON cache's own write wrappers.
+local function dropCached(...)
+  if not overhaul_shell_jsonCache then return end
+  for i = 1, select("#", ...) do overhaul_shell_jsonCache.invalidate((select(i, ...))) end
+end
+
 local function jsonWriteFileSafe(filename, obj, pretty, numberPrecision, tempFileName)
   if saveInProgress and (not writing or captureDepth > 0) and type(obj) == 'table' then
     return enqueueJson(filename, obj, pretty, numberPrecision, tempFileName,
@@ -283,6 +289,7 @@ local function jsonWriteFileSafe(filename, obj, pretty, numberPrecision, tempFil
   local result, problem = jsonWriteFile(tempFileName, obj, pretty, numberPrecision)
   local operation = "jsonWriteFile"
   if result then
+    dropCached(filename)
     result, problem = FS:renameFile(tempFileName, filename)
     if result == 0 then return true end
     operation = "renameFile"
@@ -298,9 +305,9 @@ local directWriter = {
   json = function(filename, obj, ...) return jsonWriteFile(filename, obj, ...) end,
   write = function(filename, data, ...) return writeFile(filename, data, ...) end,
   read = function(filename, ...) return jsonReadFile(filename, ...) end,
-  copy = function(...) return FS:copyFile(...) end,
-  rename = function(...) return FS:renameFile(...) end,
-  remove = function(...) return FS:removeFile(...) end,
+  copy = function(from, to, ...) dropCached(to); return FS:copyFile(from, to, ...) end,
+  rename = function(from, to, ...) dropCached(from, to); return FS:renameFile(from, to, ...) end,
+  remove = function(filename, ...) dropCached(filename); return FS:removeFile(filename, ...) end,
   mkdir = function(...) return FS:directoryCreate(...) end,
   removeDir = function(...) return FS:directoryRemove(...) end,
   exists = function(dir) return FS:directoryExists(dir) end,
