@@ -7,8 +7,17 @@
 
 -- Facility placement of loaner vehicles using owner-supplied helpers.
 -- Company vehicles preserve reserved spot order and clear only ambient parked traffic.
+-- When no spot takes a company vehicle, it goes on clear ground nearby instead of cancelling the shift's spawn.
 local M = {}
 local parkingReservation = require('overhaul/lib/parking/reservation')
+
+local MAX_ACCESS_POINT_ANCHORS = 3
+local ROAD_SEARCH_RADIUS = 250
+local MAX_ROAD_ANCHORS = 10
+-- Gap between a company truck and the trailer placed behind it.
+local TRAILER_GAP = 1.2
+-- A truck farther than this from the trailer's spots has left the yard.
+local TRUCK_NEARBY_RADIUS = 60
 
 -- Use the spot's placement math so box centering and facing remain identical.
 local function plantLoanerAt(services, spot, vehId, worldPos)
@@ -93,7 +102,103 @@ local function placeInOrder(services, vehObj, vehId, ordered, isTrailer, company
   return nil, sawOccupied
 end
 
--- Places a loaner only at the facility's authored spawn spots, in order.
+-- Nearby fallback -----------------------------------------------------------------------------------
+
+-- safeTeleport turns vehicles half a turn, so headings are stored turned back (see placement.lua).
+local function spotAnchor(spot)
+  return {pos = spot.pos, rot = quat(0, 0, 1, 0) * quat(spot.rot)}
+end
+
+local function headingAnchor(pos, forward)
+  return {pos = pos, rot = quat(0, 0, 1, 0) * quatFromDir(forward, vec3(0, 0, 1))}
+end
+
+local function horizontalDistance(a, b)
+  return vec3(a.x - b.x, a.y - b.y, 0):length()
+end
+
+-- The facility's authored spots, or without any, its access points nearest to where the vehicle spawned.
+local function fallbackSpots(fac, vehObj, spots)
+  if spots and spots[1] then return spots end
+  local here = vehObj:getPosition()
+  local found, seen = {}, {}
+  for _, accessPoint in pairs(fac.accessPointsByName or {}) do
+    local spot = accessPoint.ps
+    if spot and spot.pos and spot.rot and not seen[spot] then
+      seen[spot] = true
+      found[#found + 1] = {spot = spot, distance = horizontalDistance(spot.pos, here)}
+    end
+  end
+  table.sort(found, function(a, b) return a.distance < b.distance end)
+  local nearest = {}
+  for i = 1, math.min(MAX_ACCESS_POINT_ANCHORS, #found) do nearest[i] = found[i].spot end
+  return nearest
+end
+
+-- Lined up behind the facility's company truck, ready to hitch, while that truck is still in the yard.
+local function behindTruckAnchor(services, fac, vehObj, yardPos)
+  local truckId = services.lastTruckByFacility[fac.id]
+  local truck = truckId and getObjectByID(truckId)
+  if not truck or horizontalDistance(truck:getPosition(), yardPos) > TRUCK_NEARBY_RADIUS then return nil end
+  local forward = services.flattenXY(truck:getDirectionVector(), vec3(0, 1, 0))
+  local truckBox, trailerBox = truck:getSpawnWorldOOBB(), vehObj:getSpawnWorldOOBB()
+  local center, truckHalf = vec3(truckBox:getCenter()), truckBox:getHalfExtents()
+  local pos = center - forward * (truckHalf.y + TRAILER_GAP + trailerBox:getHalfExtents().y)
+  pos.z = center.z - truckHalf.z
+  return headingAnchor(pos, forward)
+end
+
+-- The nearest drivable road nodes, on the side of the road traffic keeps to.
+local function roadAnchors(yardPos)
+  local mapData = map.getMap()
+  local nodes = mapData and mapData.nodes or {}
+  local legalSide = map.getRoadRules().rightHandDrive and -1 or 1
+  local found = {}
+  for _, node in pairs(nodes) do
+    local distance = (node.pos - yardPos):length()
+    if distance <= ROAD_SEARCH_RADIUS then
+      for otherId, link in pairs(node.links or {}) do
+        local other = nodes[otherId]
+        local delta = other and vec3(other.pos.x - node.pos.x, other.pos.y - node.pos.y, 0)
+        if delta and delta:length() > 0.1 and (link.drivability or 1) > 0.25 then
+          local forward = delta / delta:length()
+          local side = vec3(forward.y, -forward.x, 0) * legalSide
+          found[#found + 1] = {distance = distance, pos = node.pos + side * (node.radius or 0) * 0.5, forward = forward}
+          break
+        end
+      end
+    end
+  end
+  table.sort(found, function(a, b) return a.distance < b.distance end)
+  local anchors = {}
+  for i = 1, math.min(MAX_ROAD_ANCHORS, #found) do anchors[i] = headingAnchor(found[i].pos, found[i].forward) end
+  return anchors
+end
+
+-- Places the vehicle on clear ground: a trailer behind its truck, then around the spots, then along nearby roads.
+local function placeNearby(services, fac, vehObj, spots, isTrailer)
+  local placement = require('overhaul/lib/vehicles/placement')
+  local function tryAnchors(anchors)
+    for _, anchor in ipairs(anchors) do
+      if placement.place(vehObj, anchor, {requireClear = true, resetVehicle = true}) then return true end
+    end
+    return false
+  end
+
+  spots = fallbackSpots(fac, vehObj, spots)
+  if not spots[1] then return false end
+  local anchors = {}
+  if isTrailer then anchors[1] = behindTruckAnchor(services, fac, vehObj, spots[1].pos) end
+  for _, spot in ipairs(spots) do
+    if spot.pos and spot.rot then anchors[#anchors + 1] = spotAnchor(spot) end
+  end
+  return tryAnchors(anchors) or tryAnchors(roadAnchors(spots[1].pos))
+end
+
+-- Facility ------------------------------------------------------------------------------------------
+
+-- Places a loaner at the facility's authored spawn spots, in order. A company vehicle that fits none of them is
+-- placed nearby, which returns true, nil, "nearby".
 local function teleportLoanerToFacility(services, fac, vehObj, vehId, offer, _waitForPhysics)
   if not fac or not vehObj or not vehId then return false, nil, "noSpace" end
   local configInfo = offer and services.getConfigInfo(offer.model, offer.config) or nil
@@ -101,20 +206,29 @@ local function teleportLoanerToFacility(services, fac, vehObj, vehId, offer, _wa
   local isTrailer = services.isTrailerVehicle(configInfo, modelKey)
   local spots = isTrailer and fac.loanerTrailerSpots or fac.loanerNonTrailerSpots
   local companyPlacement = offer and (offer.loanType == "company" or offer._fromEmploymentPool)
+  local placedSpot, sawOccupied = nil, false
   if spots and spots[1] then
-    local placedSpot, sawOccupied = placeInOrder(services, vehObj, vehId, orderedSpots(vehId, spots, isTrailer),
+    placedSpot, sawOccupied = placeInOrder(services, vehObj, vehId, orderedSpots(vehId, spots, isTrailer),
       isTrailer, companyPlacement)
-    if placedSpot then return true, placedSpot end
-    if sawOccupied then return false, nil, "occupied" end
-    return false, nil, "noSpace"
+  else
+    log('W', 'loanerPlacement', 'No authored loaner spawn priorities at facility ' .. tostring(fac.id))
   end
-  log('W', 'loanerPlacement', 'No authored loaner spawn priorities at facility ' .. tostring(fac.id))
-  return false, nil, "noSpace"
+  local reason = not placedSpot and (sawOccupied and "occupied" or "noSpace") or nil
+  local nearby = not placedSpot and companyPlacement and placeNearby(services, fac, vehObj, spots, isTrailer)
+  if not placedSpot and not nearby then return false, nil, reason end
+
+  if companyPlacement and not isTrailer then services.lastTruckByFacility[fac.id] = vehId end
+  if nearby then
+    log('I', 'loanerPlacement', string.format('Placed company vehicle %s near facility %s (%s)',
+      tostring(modelKey), tostring(fac.id), reason))
+    return true, nil, "nearby"
+  end
+  return true, placedSpot
 end
 
 -- One placement per loaner extension load. The methods read their lookups from `services`, filled by bind().
 function M.create()
-  local services = {}
+  local services = {lastTruckByFacility = {}}
   return {
     plantLoanerAt = function(...) return plantLoanerAt(services, ...) end,
     teleportLoanerToSpot = function(...) return teleportLoanerToSpot(services, ...) end,

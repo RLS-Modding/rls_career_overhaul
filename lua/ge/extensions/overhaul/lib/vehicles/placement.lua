@@ -249,9 +249,9 @@ local function applyParkingBrake(veh)
   veh:queueLuaCommand("input.event('parkingbrake', 1, 1)")
 end
 
-local function teleport(veh, center, rot)
+local function teleport(veh, center, rot, resetVehicle)
   local safeRot = quat(0, 0, -1, 0) * rot
-  spawn.safeTeleport(veh, center, safeRot, false, nil, false, true, false)
+  spawn.safeTeleport(veh, center, safeRot, false, nil, false, true, resetVehicle or false)
   applyParkingBrake(veh)
 end
 
@@ -274,13 +274,14 @@ local function placeInner(veh, transform, options)
   local hy = forward * (halfY + CLEARANCE)
   local hz = vec3(0, 0, halfZ)
   local fallback, fallbackDist = nil, nil
+  local resetVehicle = options and options.resetVehicle
 
   for _, candidate in ipairs(collectCandidates(origin, right, forward, halfX, halfY)) do
     local gz = footprintGroundZ(candidate, right * halfX, forward * halfY, origin.z)
     if gz then
       local center = vec3(candidate.x, candidate.y, gz + halfZ)
       if not boxBlocked(center, hx, hy, hz, halfZ, vehId) then
-        teleport(veh, center, rot)
+        teleport(veh, center, rot, resetVehicle)
         return true
       end
       local dist = playerDistanceSq(center)
@@ -292,9 +293,9 @@ local function placeInner(veh, transform, options)
 
   if options and options.requireClear then return false end
   if fallback then
-    teleport(veh, fallback, rot)
+    teleport(veh, fallback, rot, resetVehicle)
   else
-    teleport(veh, vec3(origin.x, origin.y, origin.z + halfZ), rot)
+    teleport(veh, vec3(origin.x, origin.y, origin.z + halfZ), rot, resetVehicle)
   end
   return true
 end
@@ -334,6 +335,7 @@ function M.strategy(name)
 end
 
 -- requireClear refuses unsupported or blocked fallback spots; other callers retain best-effort placement.
+-- resetVehicle also restores the vehicle's spawn pose, for one that was falling or bent before it was placed.
 function M.place(veh, transform, options)
   if not veh then return false end
   local ok, planted = pcall(placeInner, veh, transform, options)
