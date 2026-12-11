@@ -876,6 +876,7 @@ local function getFittingPartFromInventory(parentPart, slotName, currentVehicleD
 end
 
 -- New parts bring default subparts unless a compatible installed part can be reused.
+-- A new copy of the part already on the car brings none: slots the player left empty stay empty.
 local function getNeededAdditionalParts(parts, inventoryId)
   local vehId = overhaul_career_garage_inventory.getVehicleIdFromInventoryId(inventoryId)
   local vehicleObj = getObjectByID(vehId)
@@ -904,7 +905,7 @@ local function getNeededAdditionalParts(parts, inventoryId)
   local addedParts = false
   local resultParts = deepcopy(parts)
   for _, part in pairs(parts) do
-    if part.description.slotInfoUi then
+    if part.description.slotInfoUi and initialVehicle.partList[part.containingSlot] ~= part.name then
       local parentJbeamData = jbeamIO.getPart(currentVehicleData.ioCtx, part.name)
       for slotName, slotInfo in pairs(part.description.slotInfoUi) do
         local path = part.containingSlot .. slotName .. "/"

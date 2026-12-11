@@ -637,8 +637,11 @@ function installer.new(inputs)
       end
     end
 
+    local session = sharedParts.session.getActiveSession(businessId)
+    local paidParts = session and session.initial and session.initial.partList or {}
     for _, part in ipairs(parts) do
-      if part.partName and part.slotPath then
+      -- A new copy of the part already on the car needs nothing else: slots left empty stay empty.
+      if part.partName and part.slotPath and paidParts[part.slotPath] ~= part.partName then
         processPart(part.partName, part.slotPath)
       end
     end
