@@ -15,6 +15,7 @@ local jbeamIO = require('jbeam/io')
 local jbeamSlotSystem = require('jbeam/slotSystem')
 local draftsLib = require('overhaul/career/parts/partShopping/drafts')
 local catalogLib = require('overhaul/career/parts/partShopping/catalog')
+local damageLib = require('overhaul/career/parts/partShopping/damage')
 local checkout = require('overhaul/lib/checkout/operations')
 local saveStore = require('overhaul/lib/save/store')
 
@@ -52,6 +53,7 @@ local sendShoppingDataToUI
 local installPart
 local removePart
 local republishPreviousShoppingSession
+local labelPublishedDamage
 
 local function isShoppingUnavailable()
   return shoppingInitializer and (shoppingInitializer.unavailableData ~= nil or shoppingInitializer.pendingRecovery ~= nil)
@@ -204,6 +206,18 @@ local drafts = draftsLib.create({
   sendShoppingDataToUI = function() return sendShoppingDataToUI() end,
 })
 
+local damage = damageLib.create({
+  getShoppingCart = function() return shoppingCart end,
+  onDamageKnown = function() labelPublishedDamage() end,
+})
+
+-- The car's reply about its damage can arrive after the part list is on screen.
+labelPublishedDamage = function()
+  if not shoppingSessionActive or not publishedShoppingDisplay then return end
+  damage.label(publishedShoppingDisplay)
+  guihooks.trigger("partShoppingData")
+end
+
 local function updateShoppingCart()
   shoppingCart.total = 0
   shoppingCart.partsInList = {}
@@ -302,6 +316,7 @@ sendShoppingDataToUI = function()
   -- filteredSlots is search-driven and stays UI-local; emit empty so the route
   -- payload shape is complete. ponytail: search filtering remains in Vue.
   shoppingData.filteredSlots = {}
+  damage.label(shoppingData)
 
   shoppingData.playerMoney = overhaul_career_economy_playerAttributes.getAttributeValue("money")
   shoppingData.saveForLater = drafts.getSaveForLater()
@@ -412,6 +427,7 @@ local function updatePreviewVehicle(currentPartConditions)
   end
   updateShoppingCart()
   sendShoppingDataToUI()
+  damage.refreshPreviewTyres()
   require('overhaul/lib/vehicles/freeze').set('overhaul_career_parts_partShopping', overhaul_career_garage_inventory.getVehicleIdFromInventoryId(previewVehicle.id), true)
 
   if drafts.isRestoreInProgress() then
@@ -453,7 +469,7 @@ local function capturePreviousShoppingSession()
   return {initializer = shoppingInitializer, cart = shoppingCart, initial = initialVehicle, preview = previewVehicle,
     slotMap = slotToPartIdMap, vehicleId = currentVehicleInventoryId, origin = originComputerId, route = returnRoute,
     category = currentRouteCategory, slot = currentRouteSlotPath, panel = currentRoutePanel, tether = tether,
-    catalog = catalog.captureInitializerState()}
+    catalog = catalog.captureInitializerState(), damage = damage.getVisit()}
 end
 
 local function isFailedInitializerRouteCurrent(attempt)
@@ -506,6 +522,7 @@ local function restorePreviousShoppingSession(previous)
   currentRouteCategory, currentRouteSlotPath, currentRoutePanel = previous.category, previous.slot, previous.panel
   tether = previous.tether
   catalog.restoreInitializerState(previous.catalog)
+  damage.setVisit(previous.damage)
 end
 
 -- Keep the prior backend/hold on the same owned view. Recovery must not prepare another
@@ -596,6 +613,7 @@ local function abortShoppingInitializer(attempt)
   currentVehicleInventoryId, originComputerId, returnRoute = nil, nil, nil
   currentRouteCategory, currentRouteSlotPath, currentRoutePanel = "", "", "categories"
   catalog.clearFailedStart()
+  damage.setVisit(nil)
   -- An unfinished begin has no usable prior session to keep alive with a reused module-owned hold.
   local ownedHold = attempt.acquiredHold or attempt.reusedHold
   if ownedHold and shoppingSaveHold == ownedHold then
@@ -785,11 +803,7 @@ local function startShopping(inventoryId, _originComputerId, _returnRoute)
   if shoppingInitializer ~= attempt then return end
   local vehicle = vehicles and vehicles[currentVehicleInventoryId]
   if not vehicle then abortShoppingInitializer(attempt); return end
-  if overhaul_career_market_valueCalculator.partConditionsNeedRepair(vehicle.partConditions) then
-    ui_message('Repair the vehicle before changing parts.', 5, 'Parts shop', 'warning')
-    abortShoppingInitializer(attempt)
-    return
-  end
+  damage.begin(currentVehicleInventoryId)
   overhaul_career_repair_damageManager.saveDamageState(currentVehicleInventoryId)
   if shoppingInitializer ~= attempt then return end
   startShoppingActual(_originComputerId, _returnRoute, attempt)
@@ -1255,16 +1269,21 @@ local function restoreVehicleAndEndShopping()
     vehicles[currentVehicleInventoryId] = restored
   end
 
+  local drivenDamage = damage.cancel()
   extensions.hook("onOverhaulPartShoppingCancelled")
   if overhaul_career_garage_inventory.clearStagedSaveRelationships then overhaul_career_garage_inventory.clearStagedSaveRelationships() end
   if not vehicleRemoved then
     healSpawnedVehicle = true
-    local inventoryId, damage = currentVehicleInventoryId, overhaul_career_repair_damageManager
+    local inventoryId, damageManager = currentVehicleInventoryId, overhaul_career_repair_damageManager
     local changedBuild = shoppingCart and (next(shoppingCart.partsIn or {}) or next(shoppingCart.partsOut or {}))
-    -- A preview snapshot belongs to its build, never to the restored parts.
+    -- A preview snapshot belongs to its build, never to the restored parts: those get back the damage
+    -- the car was driven in with.
     overhaul_career_garage_inventory.spawnVehicle(inventoryId, 2, function(ok)
-      if ok ~= false then damage.saveDamageState(inventoryId) end
-    end, nil, nil, changedBuild and {prepareReplacement = function() damage.clearDamageState(inventoryId); return true end} or nil)
+      if ok ~= false then damageManager.saveDamageState(inventoryId) end
+    end, nil, nil, changedBuild and {prepareReplacement = function()
+      if not damageManager.adoptDamageSnapshot(inventoryId, drivenDamage) then damageManager.clearDamageState(inventoryId) end
+      return true
+    end} or nil)
   end
   endShopping()
 end
@@ -1409,6 +1428,7 @@ local function applyShopping()
   vehicles[currentVehicleInventoryId] = previewVehicle
   overhaul_career_parts_vehiclePerformance.invalidateCertification(currentVehicleInventoryId)
   updateInventory()
+  damage.keepAtCheckout(currentVehicleInventoryId)
   -- Tire wear state must be attached to newly installed parts before the
   -- transaction autosave and vehicle respawn. Inventory-sourced parts retain
   -- their own state; newly purchased parts are initialized as fresh.
@@ -1436,6 +1456,7 @@ local function applyShopping()
   healCurrentVehicleVisible()
   require('overhaul/lib/vehicles/freeze').set('overhaul_career_parts_partShopping', overhaul_career_garage_inventory.getVehicleIdFromInventoryId(previewVehicle.id), false)
   extensions.hook("onOverhaulPartShoppingTransactionComplete")
+  damage.finishCheckout()
   gameplay_achievement.unlockAchievement("VEHICLE_MODIFIED")
 
   -- Saved after every purchase hook ran. The preview already reported this car's conditions and the
@@ -1482,11 +1503,6 @@ local function onOverhaulComputerAddFunctions(menuData, computerFunctions)
       callback = function() startShopping(inventoryId, menuData.computerFacility.id) end,
       order = 1
     }
-    -- vehicle broken
-    if vehicleData.needsRepair then
-      computerFunctionData.disabled = true
-      computerFunctionData.reason = overhaul_career_garage_computer.reasons.needsRepair
-    end
     -- tutorial active
     if not menuData.hasBoughtStarterVehicle then
       computerFunctionData.disabled = true

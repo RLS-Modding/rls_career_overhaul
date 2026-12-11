@@ -19,8 +19,8 @@
       <span class="slot-path" v-if="nicePath">
         {{ compactSlotPath(nicePath) }}
       </span>
-      <span ref="slotItem" class="slot-name">
-        {{ slotNiceName }}
+      <span ref="slotItem" class="slot-name" :class="damage && `slot-damage-${damage.level}`">
+        {{ slotNiceName }}<span v-if="damage?.text" class="slot-damage-text">{{ damage.text }}</span>
       </span>
     </template>
     <template #controls>
@@ -60,7 +60,8 @@ const props = defineProps({
   path: String,
   nicePath: String,
   slotNiceName: String,
-  partNiceName: String
+  partNiceName: String,
+  damage: Object
 })
 
 const partShoppingStore = usePartShoppingStore()
@@ -162,6 +163,19 @@ const selectSlot = () => {
   color: var(--faint, rgba(255, 255, 255, 0.55));
   font-size: 0.7em;
   line-height: 1.25;
+}
+// Damaged parts red, with how badly in small text; a healthy part holding damaged ones yellow.
+.slot-name.slot-damage-part {
+  color: #ff5c5c !important;
+}
+.slot-name.slot-damage-inside {
+  color: #ffc940 !important;
+}
+.slot-damage-text {
+  margin-left: 0.4em;
+  font-size: 0.72em;
+  opacity: 0.9;
+  white-space: nowrap;
 }
 :deep() {
   .bng-accitem-caption-content {

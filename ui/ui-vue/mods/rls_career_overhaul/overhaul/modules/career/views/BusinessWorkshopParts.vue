@@ -21,7 +21,7 @@
           <BngIcon class="category-icon" :type="icons.boxPickUp03" />
           <span class="label">Cargo Parts</span>
         </Button>
-        <Button class="computer-function-tile" :disabled="busy || hasChanges || sessionStore.isDamageLocked" @click="lua.overhaul_career_maintenance_fuelSystem.openPartsHardware(sessionStore.businessId,sessionStore.pulledOutVehicle?.vehicleId)">
+        <Button class="computer-function-tile" :disabled="busy || hasChanges" @click="lua.overhaul_career_maintenance_fuelSystem.openPartsHardware(sessionStore.businessId,sessionStore.pulledOutVehicle?.vehicleId)">
           <BngIcon class="category-icon" :type="icons.wrench" />
           <span class="label">Fuel Hardware</span>
         </Button>
@@ -44,7 +44,7 @@
             >
               <template #caption>
                 <span class="slot-path">{{ compactSlotPath(slot.nicePath) }}</span>
-                <span class="slot-name">{{ slot.slotNiceName }}</span>
+                <span class="slot-name" :class="slot.damage && `slot-damage-${slot.damage.level}`">{{ slot.slotNiceName }}<span v-if="slot.damage?.text" class="slot-damage-text">{{ slot.damage.text }}</span></span>
               </template>
               <template #controls>
                 <HouseButton bng-no-nav="true" class="selected-part" compact @click="openSlot(slot)">
@@ -182,7 +182,7 @@ const filteredSlots = computed(() => {
   const query = slotSearch.value.trim().toLowerCase()
   return slots.value
     .map(slot => ({ ...slot, nicePath: nicePath(slot) }))
-    .filter(slot => !query || `${slot.slotNiceName} ${slot.nicePath} ${slot.partNiceName}`.toLowerCase().includes(query))
+    .filter(slot => !query || `${slot.slotNiceName} ${slot.nicePath} ${slot.partNiceName} ${slot.damage?.search || ""}`.toLowerCase().includes(query))
     .sort((a, b) => (a.slotNiceName || "").localeCompare(b.slotNiceName || ""))
 })
 
@@ -210,7 +210,7 @@ const partsForSlot = slot => {
     const newCartItem = cartForPart(slot, part.name, null)
     result.push({
       key: `new-${slot.path}-${part.name}`,
-      label: part.niceName || part.name,
+      label: `${part.niceName || part.name}${part.replacesDamaged ? " (new, replaces damaged)" : ""}`,
       name: part.name,
       price: Number(part.value) || 0,
       installed: !!part.installed,
@@ -515,6 +515,19 @@ onBeforeUnmount(() => {
   color: var(--faint);
   font-size: 0.7em;
   line-height: 1.25;
+}
+// Damaged parts red, with how badly in small text; a healthy part holding damaged ones yellow.
+.slot-name.slot-damage-part {
+  color: #ff5c5c !important;
+}
+.slot-name.slot-damage-inside {
+  color: #ffc940 !important;
+}
+.slot-damage-text {
+  margin-left: 0.4em;
+  font-size: 0.72em;
+  opacity: 0.9;
+  white-space: nowrap;
 }
 .selected-part {
   max-width: 13em !important;

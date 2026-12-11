@@ -176,11 +176,7 @@ function installer.new(inputs)
     }
   end
 
-  local function initializePreviewVehicle(businessId, vehicleId)
-    if not businessId or not vehicleId then
-      return false
-    end
-
+  local function openPreviewSession(businessId, vehicleId)
     if not require('overhaul/lib/business/customizationAccess').allow(businessId, vehicleId) then return false end
     local current = runtime.currentSession
     if current then
@@ -227,6 +223,18 @@ function installer.new(inputs)
     sharedParts.buildOperation.cancelCurrent('Preview session replaced')
     runtime.currentSession = newPreviewSession(businessId, vehicleId, isPersonal, vehicle, originalConfig, vehicleData)
     return true
+  end
+
+  local function initializePreviewVehicle(businessId, vehicleId)
+    if not businessId or not vehicleId then
+      return false
+    end
+
+    -- A damaged car is let in only while its damage is being kept.
+    local keptDamage = sharedParts.damage.begin(businessId, vehicleId)
+    local opened = openPreviewSession(businessId, vehicleId)
+    if not opened then sharedParts.damage.discard(keptDamage) end
+    return opened
   end
 
   local function ensureActiveSession(businessId, vehicleId)

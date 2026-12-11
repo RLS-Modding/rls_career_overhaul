@@ -51,7 +51,7 @@ local inputs = {
   jbeamIO = jbeamIO, jbeamSlotSystem = jbeamSlotSystem,
   isOwnerCurrent = function() return overhaul_career_business_partCustomization == M end,
 }
-for _, name in ipairs({"baseline", "preview", "cart", "cartBuild", "buildOperation", "conditions"}) do
+for _, name in ipairs({"baseline", "preview", "cart", "cartBuild", "buildOperation", "conditions", "damage"}) do
   parts[name] = require("overhaul/career/business/partCustomization/" .. name).new(inputs)
 end
 
@@ -214,11 +214,18 @@ end
 M.cancelBuildOperation = parts.buildOperation.cancelBuildOperation
 M.onBuildVehicleCommandResult = parts.buildOperation.onBuildVehicleCommandResult
 M.hasNewerOwnedPreviewForVehicle = parts.buildOperation.hasNewerOwnedPreviewForVehicle
-M.onUpdate = parts.buildOperation.onUpdate
+M.onUpdate = function(dtReal)
+  parts.buildOperation.onUpdate()
+  parts.damage.onUpdate(dtReal)
+end
+M.onVehicleSpawned = parts.damage.onVehicleSpawned
+M.isDamageKept = parts.damage.isKept
+M.showDamageInPartsTree = parts.damage.showInPartsTree
 local function closeOwner(reason)
   parts.buildOperation.cancelCurrent(reason)
   -- Teardown cannot queue work against the next map/profile's vehicle.
   resetCurrentSession()
+  parts.damage.reset()
 end
 M.onExtensionUnloaded = function() closeOwner('Preview module unloaded') end
 M.onOverhaulBeforeSetProfile = function() closeOwner('Profile changed') end

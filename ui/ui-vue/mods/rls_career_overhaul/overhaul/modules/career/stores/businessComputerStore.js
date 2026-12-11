@@ -115,8 +115,8 @@ function createVehicleSelectionActions(sessionStore, cartStore, tuningStore, par
 
 // View transitions ------------------------------------------------------------
 function createViewActions(sessionStore, cartStore, tuningStore) {
-  const { activeView, vehicleView, businessId, businessType, pulledOutVehicle, isDamageLocked } = storeToRefs(sessionStore)
-  const { showDamageLockWarning, loadBusinessData } = sessionStore
+  const { activeView, vehicleView, businessId, businessType, pulledOutVehicle } = storeToRefs(sessionStore)
+  const { loadBusinessData } = sessionStore
   const { hasUncommittedCartChanges, clearCart, revertUncommittedCartPreview } = cartStore
   const { initializeCartForVehicle } = tuningStore
 
@@ -129,10 +129,6 @@ function createViewActions(sessionStore, cartStore, tuningStore) {
   }
 
   const switchVehicleView = async (view) => {
-    if ((view === 'parts' || view === 'tuning') && isDamageLocked.value) {
-      showDamageLockWarning()
-      return
-    }
     const previousView = vehicleView.value
 
     const isSwitchingBetweenVehicleViews = (previousView === 'parts' || previousView === 'tuning') && (view === 'parts' || view === 'tuning')

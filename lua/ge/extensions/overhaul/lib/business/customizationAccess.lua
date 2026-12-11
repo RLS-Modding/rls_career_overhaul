@@ -19,8 +19,14 @@ function M.getRepairReason(businessId, vehicleId, vehicle)
   end
 end
 
+-- Parts and tuning stay open on a car whose damage the parts session keeps: replacing its broken parts repairs it.
+function M.getCustomizationReason(businessId, vehicleId, vehicle)
+  if overhaul_career_business_partCustomization.isDamageKept(businessId, vehicleId) then return nil end
+  return M.getRepairReason(businessId, vehicleId, vehicle)
+end
+
 function M.allow(businessId, vehicleId, vehicle)
-  local reason = M.getRepairReason(businessId, vehicleId, vehicle)
+  local reason = M.getCustomizationReason(businessId, vehicleId, vehicle)
   if not reason then return true end
   guihooks.trigger('toastrMsg', {type = 'warning', title = 'Vehicle unavailable', msg = reason.label})
   return false

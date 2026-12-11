@@ -524,6 +524,48 @@ end
 
 M.refreshLiveTires = refreshLiveTires
 
+-- The names of the wheels whose tyre sits in one of the slots ({[containingSlot] = true}).
+function M.getWheelsInSlots(layout, slots)
+  local names = {}
+  for _, wheel in ipairs(type(layout) == "table" and layout.wheels or {}) do
+    local slot = wheel.containingSlot or string.match(wheel.partPath or "", "^(.*/)[^/]*$")
+    if wheel.name and slot and slots[slot] then table.insert(names, wheel.name) end
+  end
+  return names
+end
+
+-- Each fitted tyre's wheel states, for restoreTireStates after a part preview has run on them. Nil without any.
+function M.captureTireStates(inventoryId)
+  local vehicleData = vehicleDataForInventory(inventoryId)
+  local layout = vehicleData and vehicleData.rlsTireLayout
+  local captured = {}
+  for _, wheel in ipairs(type(layout) == "table" and layout.wheels or {}) do
+    local partId = wheel.name and findPersonalPart(inventoryId, wheel.partPath, nil, wheel.containingSlot)
+    if partId then
+      captured[partId] = captured[partId] or {}
+      captured[partId][wheel.name] = {remaining = tonumber(wheel.remaining) or 1, flat = wheel.flat == true}
+    end
+  end
+  return next(captured) and {layout = deepcopy(layout), parts = captured} or nil
+end
+
+-- Writes captured wheel states back onto their tyres, with a new tyre's state for the wheels in freshWheels.
+function M.restoreTireStates(captured, freshWheels)
+  local fresh = normalizeWheelNameSet(freshWheels or {})
+  local inventory = personalInventory()
+  for partId, wheels in pairs(captured.parts) do
+    local part = inventory[partId]
+    if part then
+      local state = partState(part) or {schemaVersion = 1}
+      state.wheels = type(state.wheels) == "table" and state.wheels or {}
+      for name, saved in pairs(wheels) do
+        state.wheels[name] = fresh[name] and freshWheelState() or deepcopy(saved)
+      end
+      setPartState(part, state)
+    end
+  end
+end
+
 -- Clears the flats on every wheel of a vehicle and its parts, and reinflates the live tyres.
 function M.clearFlatsForVehicle(inventoryId)
   inventoryId = tonumber(inventoryId)
@@ -639,6 +681,21 @@ function M.onOverhaulPartShoppingStarted()
   end
 end
 
+-- The last purchase's slots: {inventoryId, newSlots, usedSlots}.
+local purchasedParts
+
+-- The live wheels still have the replaced tyres' flats. New tyres start fresh; used ones keep their own state.
+local function refreshPurchasedTires(purchase)
+  local vehicleData = vehicleDataForInventory(purchase.inventoryId)
+  local layout = vehicleData and vehicleData.rlsTireLayout
+  local freshWheels = M.getWheelsInSlots(layout, purchase.newSlots)
+  if next(freshWheels) then
+    M.forceFreshWheels(purchase.inventoryId, freshWheels)
+  elseif next(M.getWheelsInSlots(layout, purchase.usedSlots)) then
+    refreshLiveTires(purchase.inventoryId)
+  end
+end
+
 local function installedPartMatchesWheel(descriptor, wheel)
   if descriptor.partPath and wheel.partPath == descriptor.partPath then
     return true
@@ -650,6 +707,14 @@ function M.onOverhaulPartShoppingPartsInstalled(inventoryId, installedParts)
   inventoryId = tonumber(inventoryId)
   local vehicleData = inventoryId and vehicleDataForInventory(inventoryId) or nil
   if not vehicleData or type(installedParts) ~= "table" then return end
+
+  purchasedParts = {inventoryId = inventoryId, newSlots = {}, usedSlots = {}}
+  for _, descriptor in ipairs(installedParts) do
+    if descriptor.containingSlot then
+      local slots = descriptor.fromInventory and purchasedParts.usedSlots or purchasedParts.newSlots
+      slots[descriptor.containingSlot] = true
+    end
+  end
 
   local changed = false
   for _, descriptor in ipairs(installedParts) do
@@ -696,6 +761,19 @@ function M.onOverhaulPartShoppingTransactionComplete()
     end
   end
   parts.context.sendAllContexts(true)
+
+  local purchase = purchasedParts
+  purchasedParts = nil
+  if not purchase then return end
+  refreshPurchasedTires(purchase)
+  -- A read of the live car queued before this would store the old flat on the new tyre, so repeat it
+  -- once the car has settled.
+  core_jobsystem.create(function(job)
+    job.sleep(1.5)
+    refreshPurchasedTires(purchase)
+    job.sleep(3)
+    refreshPurchasedTires(purchase)
+  end)
 end
 
 function M.onCheatVehicleRecovered(inventoryId)

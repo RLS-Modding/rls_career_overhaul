@@ -477,6 +477,20 @@ function M.clearDamageState(inventoryId)
   recordLiveState(inventoryId)
 end
 
+-- Makes a snapshot taken earlier this vehicle's damage again. False when there is no such snapshot.
+function M.adoptDamageSnapshot(inventoryId, file)
+  if not file or not FS:fileExists(file) then return false end
+  local key = tostring(inventoryId)
+  finishCapture(captures[requestSeq[key]], false, 'Damage state replaced')
+  nextCaptureSequence(inventoryId)
+  local writer = overhaul_career_saveSystem.getSaveWriter()
+  local sessionFile = getSessionFile(inventoryId)
+  ensureDirFor(sessionFile, writer)
+  if writer.copy(file, sessionFile) ~= 0 then return false end
+  sessionState[key] = "written"
+  return true
+end
+
 -- Removed inventory ids may be reused before saving; late captures must never revive their state.
 function M.discardDamageState(inventoryId)
   local key = tostring(inventoryId)

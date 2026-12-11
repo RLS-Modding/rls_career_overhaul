@@ -8,6 +8,7 @@
       :path="childSlot.path"
       :slotNiceName="childSlot.slotNiceName"
       :partNiceName="childSlot.chosenPartNiceName"
+      :damage="childSlot.damage"
     >
       <PartSubTree
         v-if="childSlot.children && Object.keys(childSlot.children).length > 0"

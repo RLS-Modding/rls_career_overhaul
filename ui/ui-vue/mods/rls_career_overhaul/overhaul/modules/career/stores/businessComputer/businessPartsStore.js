@@ -282,8 +282,7 @@ const createInventoryIntake = ({ businessId, businessData }) => {
 
 export const useBusinessPartsStore = defineStore("overhaulBusinessParts", () => {
   const sessionStore = useBusinessSessionStore()
-  const { businessData, pulledOutVehicle, businessId, isDamageLocked } = storeToRefs(sessionStore)
-  const { showDamageLockWarning } = sessionStore
+  const { businessData, pulledOutVehicle, businessId } = storeToRefs(sessionStore)
   const cartStore = useBusinessCartStore()
   const { partsCart, tuningCart, currentAppliedCartHash, cartTabs, activeTabId } = storeToRefs(cartStore)
   const { generateCartHash, saveCurrentTabState, setPartsCartRollback, restorePartsCartRollback } = cartStore
@@ -295,10 +294,6 @@ export const useBusinessPartsStore = defineStore("overhaulBusinessParts", () => 
 
   const addPartToCart = async (part, slot) => {
     if (!businessId.value || !pulledOutVehicle.value?.vehicleId) {
-      return
-    }
-    if (isDamageLocked.value) {
-      showDamageLockWarning()
       return
     }
 
@@ -372,10 +367,6 @@ export const useBusinessPartsStore = defineStore("overhaulBusinessParts", () => 
   }
 
   const removePartFromCart = async (itemId) => {
-    if (isDamageLocked.value) {
-      showDamageLockWarning()
-      return
-    }
     const previousCart = dropCartSubtree(itemId)
 
     if (businessId.value && pulledOutVehicle.value?.vehicleId) {
@@ -438,10 +429,6 @@ export const useBusinessPartsStore = defineStore("overhaulBusinessParts", () => 
   }
 
   const removePartBySlotPath = async (slotPath) => {
-    if (isDamageLocked.value) {
-      showDamageLockWarning()
-      return
-    }
     const normalizedPath = normalizeSlotPath(slotPath)
 
     const partToRemove = partsCart.value.find(item => (item.slotPath || '').trim() === normalizedPath)

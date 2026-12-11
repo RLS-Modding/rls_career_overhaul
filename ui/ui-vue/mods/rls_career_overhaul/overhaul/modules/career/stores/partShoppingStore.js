@@ -49,6 +49,9 @@ export const usePartShoppingStore = defineStore("overhaulPartShopping", () => {
         resultSlots[part.containingSlot] = true
       }
     }
+    for (const slot of listOf(partShoppingData.value.searchSlotList)) {
+      if (slot.damage?.search?.toLowerCase().includes(searchString.toLowerCase())) resultSlots[slot.path] = true
+    }
     return resultSlots
   }
 

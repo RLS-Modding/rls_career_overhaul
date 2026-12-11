@@ -59,6 +59,8 @@ const sortNewJobs = (jobs) => {
   })
 }
 
+const DAMAGE_RECHECK_DELAY_MS = 3000
+
 // A failed Lua result shows the damage warning or its message and reads as false; any other result passes through.
 const normalizeLuaResultWith = (result, onDamageLocked) => {
   if (result && typeof result === "object" && result.success === false) {
@@ -357,7 +359,7 @@ export const useBusinessSessionStore = defineStore("overhaulBusinessSession", ()
     const info = damageLockInfo.value
     const damage = Math.round(info.damage || 0)
     const threshold = info.threshold || 1000
-    const message = `Vehicle damage (${damage}) exceeds the ${threshold} limit. Abandon the job to continue.`
+    const message = `Vehicle damage (${damage}) exceeds the ${threshold} limit. Replace the broken parts in Parts, or abandon the job.`
     try {
       lua.ui_message(message, 5, "Business Computer", "error")
     } catch (error) {
@@ -365,6 +367,15 @@ export const useBusinessSessionStore = defineStore("overhaulBusinessSession", ()
   }
 
   const normalizeLuaResult = (result) => normalizeLuaResultWith(result, showDamageLockWarning)
+
+  // Parts bought for a damage locked car can lift the lock, which is read with the business data. The car gets
+  // its remaining damage back shortly after its parts view closes.
+  watch(vehicleView, view => {
+    if (view || !isDamageLocked.value) return
+    setTimeout(() => {
+      if (isMenuActive.value) loadBusinessData(businessType.value, businessId.value)
+    }, DAMAGE_RECHECK_DELAY_MS)
+  })
 
   const activeJobs = computed(() => sortActiveJobs(businessData.value.activeJobs))
 
