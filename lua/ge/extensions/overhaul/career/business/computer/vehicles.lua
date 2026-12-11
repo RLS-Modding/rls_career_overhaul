@@ -260,7 +260,7 @@ function installer.new(inputs)
       return
     end
 
-    local message = string.format("Vehicle damage (%.0f) exceeds the %d limit. Abandon the job to continue.",
+    local message = string.format("Vehicle damage (%.0f) exceeds the %d limit. Replace the broken parts in Parts, or abandon the job.",
       lockInfo.damage or 0, lockInfo.threshold or 1500)
     ui_message(message, 5, "Business Computer", "error")
   end
@@ -269,7 +269,8 @@ function installer.new(inputs)
     if not businessId or not vehicleId then
       return false
     end
-    if api.isRacingTeamBusinessId(businessId) then
+    -- Parts and Tuning stay open on a business car: replacing its broken parts is how the damage gets fixed.
+    if not api.isPersonalVehicleId(vehicleId) or api.isRacingTeamBusinessId(businessId) then
       return false
     end
 

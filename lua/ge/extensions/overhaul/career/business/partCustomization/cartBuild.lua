@@ -341,7 +341,36 @@ function installer.new(inputs)
     }
   end
 
+  -- The cart is rebuilt from the slots whose part changed, so a damaged part's new copy joins it without
+  -- touching the preview. Checkout fits it from session.replacementParts in a new part's condition.
+  local function replaceDamagedPart(businessId, vehicleId, currentCart, partToAdd, includeSourceCart)
+    if not partToAdd or partToAdd.fromInventory or not sharedParts.session.sessionMatches(businessId, vehicleId) then return nil end
+    local session = runtime.currentSession
+    if session.operationInProgress or session.discarding then return nil end
+    local slotPath, partName = partToAdd.slotPath, partToAdd.partName
+    local shown = session.preview and session.preview.partList or session.initial.partList
+    if not slotPath or shown[slotPath] ~= partName
+      or not sharedParts.damage.isReplaceable(businessId, vehicleId, slotPath, partName) then return nil end
+
+    local cart = {}
+    for _, item in ipairs(currentCart or {}) do
+      if item.slotPath ~= slotPath then table.insert(cart, deepcopy(item)) end
+    end
+    table.insert(cart, newCartPartItem(partToAdd))
+    guihooks.trigger('businessComputer:onPartCartUpdated', {
+      businessId = businessId,
+      vehicleId = vehicleId,
+      cart = cart,
+      sourceCart = includeSourceCart and deepcopy(currentCart or {}) or nil
+    })
+    capabilities.get("businessComputer").requestVehiclePartsTree(businessId, vehicleId)
+    return cart
+  end
+
   local function addPartToCart(businessId, vehicleId, currentCart, partToAdd, includeSourceCart)
+    local replacementCart = replaceDamagedPart(businessId, vehicleId, currentCart, partToAdd, includeSourceCart)
+    if replacementCart then return replacementCart end
+
     local cartChange = beginCartChange(businessId, vehicleId, currentCart, partToAdd, includeSourceCart)
     if not cartChange then
       return currentCart or {}

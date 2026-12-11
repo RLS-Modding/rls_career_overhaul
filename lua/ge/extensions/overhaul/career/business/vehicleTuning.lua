@@ -372,7 +372,7 @@ local function requestVehicleTuningData(businessId, vehicleId)
     return
   end
 
-  local repairReason = customizationAccess.getRepairReason(businessId, vehicleId)
+  local repairReason = customizationAccess.getCustomizationReason(businessId, vehicleId)
   if repairReason then sendTuningDataError(repairReason.label); return false end
 
   local isPersonal = isPersonalVehicleId(vehicleId)

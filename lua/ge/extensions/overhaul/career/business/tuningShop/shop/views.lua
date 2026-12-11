@@ -4,7 +4,6 @@
 local BUSINESS_TYPE = "tuningShop"
 local DEFAULT_BUSINESS_NAME = "Tuning Shop"
 local PAYMENT_INTERVAL_SECONDS = 1800
-local DAMAGE_LOCKED_TAB_IDS = {home = true, jobs = true, techs = true}
 
 -- Number formatting -------------------------------------------------------------------------------
 
@@ -381,14 +380,10 @@ function installer.new(inputs)
     local activeVehicleId = activeVehicle and (tonumber(activeVehicle.vehicleId) or activeVehicle.vehicleId)
     local pulledOutDamageInfo = {locked = false, damage = 0, threshold = inputs.getDamageThreshold(businessId)}
     local formattedPulledOutVehicles = {}
-    local hasDamageLockedVehicle = false
 
     for _, vehicle in ipairs(pulledOutVehiclesInZone) do
       local formatted, damageInfo = formatPulledOutGarageRow(businessId, vehicle, activeVehicleId)
       if formatted then
-        if damageInfo.locked then
-          hasDamageLockedVehicle = true
-        end
         if formatted.isActive then
           pulledOutDamageInfo = damageInfo
         end
@@ -407,7 +402,6 @@ function installer.new(inputs)
       activeVehicleId = activeVehicleId,
       pulledOutDamageInfo = pulledOutDamageInfo,
       formattedPulledOutVehicles = formattedPulledOutVehicles,
-      hasDamageLockedVehicle = hasDamageLockedVehicle,
     }
   end
 
@@ -474,7 +468,7 @@ function installer.new(inputs)
 
   -- Tabs ----------------------------------------------------------------------------------------
 
-  local function getTuningShopVisibleTabs(businessType, businessId, hasDamageLockedVehicle)
+  local function getTuningShopVisibleTabs(businessType, businessId)
 
     ensureTabsRegistered()
     local skillTree = overhaul_career_business_skillTree
@@ -483,9 +477,6 @@ function installer.new(inputs)
     end)
 
     local tabs = overhaul_career_business_tabRegistry.getTabs(businessType) or {}
-    if hasDamageLockedVehicle then
-      tabs = keepTabs(tabs, function(tab) return tab.id and DAMAGE_LOCKED_TAB_IDS[tab.id] end)
-    end
 
     local tuningShopKits = inputs.getTuningShopKits()
     if not tuningShopKits.hasKitStorageUnlocked(businessId) then
@@ -665,7 +656,7 @@ function installer.new(inputs)
     local vehicleList = formatFleetRows(vehicles, businessId, isOnBusinessMap)
     local pulledOutVehicleData = summarizePulledOutVehicle(activeVehicle, garage.pulledOutDamageInfo, businessId)
     local storedParts = {}
-    local tabs = getTuningShopVisibleTabs(BUSINESS_TYPE, businessId, garage.hasDamageLockedVehicle)
+    local tabs = getTuningShopVisibleTabs(BUSINESS_TYPE, businessId)
     local techEntries = techEntriesFor(businessId)
 
     local record = {

@@ -16,7 +16,7 @@
       <div ref="actionRoot" class="inner-tuning-card">
         <div v-if="loading" class="state-message">Loading tuning data…</div>
         <HouseButton v-if="!loading && sessionStore.hasCapability('fleetVehicles')"
-          :disabled="applying || hasChanges || sessionStore.isDamageLocked"
+          :disabled="applying || hasChanges"
           :icon="icons.sliders" @click="lua.overhaul_career_maintenance_fuelSystem.openBusinessTuning(sessionStore.businessId, sessionStore.pulledOutVehicle?.vehicleId)">
           Fuel &amp; Ignition — Tune &amp; Tank
         </HouseButton>

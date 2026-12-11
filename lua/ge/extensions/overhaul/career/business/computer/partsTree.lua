@@ -508,6 +508,7 @@ function installer.new(inputs)
     local catalog = readPartCatalog(vehicleData.ioCtx)
     local vehicleModel = initialVehicle.vehicleConfig and initialVehicle.vehicleConfig.model_key or initialVehicle.model_key
     local tree = buildPartsTreeViews(vehicleData, businessId, catalog, vehicleModel, ownedPartsLookupFor(vehicleModel, businessId))
+    overhaul_career_business_partCustomization.showDamageInPartsTree(businessId, vehicleId, tree)
 
     triggerPartsTree({
       success = true,

@@ -109,9 +109,7 @@
                   <li>
                     <button
                       type="button"
-                      :class="['nav-item', 'nav-item--workshop-link', { active: isRtWorkshopLinkActive(vehicle, 'parts'), disabled: isRtPartsTuningDisabled(vehicle) }]"
-                      :disabled="isRtPartsTuningDisabled(vehicle)"
-                      :bng-no-nav="isRtPartsTuningDisabled(vehicle) ? 'true' : null"
+                      :class="['nav-item', 'nav-item--workshop-link', { active: isRtWorkshopLinkActive(vehicle, 'parts') }]"
                       @click.stop="openRtWorkshop(vehicle, 'parts')"
                       @mousedown.stop
                     >
@@ -121,9 +119,7 @@
                   <li>
                     <button
                       type="button"
-                      :class="['nav-item', 'nav-item--workshop-link', { active: isRtWorkshopLinkActive(vehicle, 'tuning'), disabled: isRtPartsTuningDisabled(vehicle) }]"
-                      :disabled="isRtPartsTuningDisabled(vehicle)"
-                      :bng-no-nav="isRtPartsTuningDisabled(vehicle) ? 'true' : null"
+                      :class="['nav-item', 'nav-item--workshop-link', { active: isRtWorkshopLinkActive(vehicle, 'tuning') }]"
                       @click.stop="openRtWorkshop(vehicle, 'tuning')"
                       @mousedown.stop
                     >
@@ -169,9 +165,7 @@
                   <li>
                     <button
                       type="button"
-                      :class="['nav-item', 'nav-item--workshop-link', { active: isTsWorkshopLinkActive(vehicle, 'parts'), disabled: sessionStore.isDamageLocked }]"
-                      :disabled="sessionStore.isDamageLocked"
-                      :bng-no-nav="sessionStore.isDamageLocked ? 'true' : null"
+                      :class="['nav-item', 'nav-item--workshop-link', { active: isTsWorkshopLinkActive(vehicle, 'parts') }]"
                       @click.stop="openTsWorkshop(vehicle, 'parts')"
                       @mousedown.stop
                     >
@@ -181,9 +175,7 @@
                   <li>
                     <button
                       type="button"
-                      :class="['nav-item', 'nav-item--workshop-link', { active: isTsWorkshopLinkActive(vehicle, 'tuning'), disabled: sessionStore.isDamageLocked }]"
-                      :disabled="sessionStore.isDamageLocked"
-                      :bng-no-nav="sessionStore.isDamageLocked ? 'true' : null"
+                      :class="['nav-item', 'nav-item--workshop-link', { active: isTsWorkshopLinkActive(vehicle, 'tuning') }]"
                       @click.stop="openTsWorkshop(vehicle, 'tuning')"
                       @mousedown.stop
                     >
@@ -250,9 +242,7 @@
                   <li>
                     <button
                       type="button"
-                      :class="['nav-item', 'nav-item--workshop-link', { active: isRtWorkshopLinkActive(vehicle, 'parts'), disabled: isRtPartsTuningDisabled(vehicle) }]"
-                      :disabled="isRtPartsTuningDisabled(vehicle)"
-                      :bng-no-nav="isRtPartsTuningDisabled(vehicle) ? 'true' : null"
+                      :class="['nav-item', 'nav-item--workshop-link', { active: isRtWorkshopLinkActive(vehicle, 'parts') }]"
                       @click.stop="openRtWorkshop(vehicle, 'parts')"
                       @mousedown.stop
                     >
@@ -262,9 +252,7 @@
                   <li>
                     <button
                       type="button"
-                      :class="['nav-item', 'nav-item--workshop-link', { active: isRtWorkshopLinkActive(vehicle, 'tuning'), disabled: isRtPartsTuningDisabled(vehicle) }]"
-                      :disabled="isRtPartsTuningDisabled(vehicle)"
-                      :bng-no-nav="isRtPartsTuningDisabled(vehicle) ? 'true' : null"
+                      :class="['nav-item', 'nav-item--workshop-link', { active: isRtWorkshopLinkActive(vehicle, 'tuning') }]"
                       @click.stop="openRtWorkshop(vehicle, 'tuning')"
                       @mousedown.stop
                     >
@@ -326,9 +314,7 @@
                     type="button"
                     aria-label="Parts"
                     title="Parts"
-                    :class="['nav-item', { active: sessionStore.vehicleView === 'parts', disabled: sessionStore.isDamageLocked }]"
-                    :disabled="sessionStore.isDamageLocked"
-                    :bng-no-nav="sessionStore.isDamageLocked ? 'true' : null"
+                    :class="['nav-item', { active: sessionStore.vehicleView === 'parts' }]"
                     @click.stop="computerStore.switchVehicleView('parts')"
                     @mousedown.stop
                   >
@@ -343,9 +329,7 @@
                     type="button"
                     aria-label="Tuning"
                     title="Tuning"
-                    :class="['nav-item', { active: sessionStore.vehicleView === 'tuning', disabled: sessionStore.isDamageLocked }]"
-                    :disabled="sessionStore.isDamageLocked"
-                    :bng-no-nav="sessionStore.isDamageLocked ? 'true' : null"
+                    :class="['nav-item', { active: sessionStore.vehicleView === 'tuning' }]"
                     @click.stop="computerStore.switchVehicleView('tuning')"
                     @mousedown.stop
                   >
@@ -629,12 +613,6 @@ const rtWorkshopCollapsedTitle = (vehicle) => {
   if (!trimmed) return "V"
   const firstWord = trimmed.split(/\s+/)[0]
   return firstWord.length > 8 ? `${firstWord.slice(0, 8)}…` : firstWord
-}
-
-const isRtPartsTuningDisabled = (vehicle) => {
-  if (vehicle?.damageLocked) return true
-  if (isActiveVehicle(vehicle?.vehicleId) && sessionStore.isDamageLocked) return true
-  return false
 }
 
 const isRtWorkshopLinkActive = (vehicle, action) => {

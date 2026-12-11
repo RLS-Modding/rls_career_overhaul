@@ -665,7 +665,7 @@ local function restoreNativeDeformation(save, beam, cid)
   end
 end
 
-local function restoreSavedPartDamage(save, rotationDifference, beamsToAdjust, beamsToRemove)
+local function restoreSavedPartDamage(save, rotationDifference, beamsToAdjust, beamsToRemove, offset)
   for partPath, state in pairs(save.partStates) do
     if save.partStates[partPath].nodes then
       for cid, node in pairs(state.nodes) do
@@ -674,6 +674,7 @@ local function restoreSavedPartDamage(save, rotationDifference, beamsToAdjust, b
           -- Apply rotation difference to the node position
           local nodePos = vec3(node.pos)
           local rotatedPos = rotationDifference * nodePos
+          if offset then rotatedPos = rotatedPos + offset end
 
           -- Set the rotated position
           obj:setNodePosition(newCID, rotatedPos)
@@ -717,6 +718,132 @@ local function restoreSavedPartDamage(save, rotationDifference, beamsToAdjust, b
       end
     end
   end
+end
+
+-- Dented parts on fresh neighbours ---------------------------------------------------------------
+
+-- Saved positions, by name, of the nodes on parts that stay as spawned.
+local function freshNodePositions(save, partsToRepair)
+  local positions = {}
+  for partPath, state in pairs(save.partStates) do
+    if shouldProcessPart(partPath, partsToRepair) then
+      for _, node in pairs(state.nodes or {}) do
+        if node.name then positions[node.name] = vec3(node.pos) end
+      end
+    end
+  end
+  return positions
+end
+
+-- Committing drops every latch on the car. One that touches a dented part takes its saved state back;
+-- one between fresh parts, such as a good door on a new frame, stays as it is now.
+local function fitLatches(saved, current, save, partsToRepair)
+  local dented = {}
+  for _, node in pairs(v.data.nodes) do
+    local path = getParentPath(node.partPath or '/')
+    if node.name and save.partStates[path] and not shouldProcessPart(path, partsToRepair) then dented[node.name] = true end
+  end
+  local attached, states = {}, {}
+  for first, second in pairs(saved.attached or {}) do
+    if dented[first] or dented[second] then attached[first] = second end
+  end
+  for first, second in pairs(current.attached or {}) do
+    if not dented[first] and not dented[second] then attached[first] = second end
+  end
+  for _, definition in ipairs(v.data.controller or {}) do
+    if definition.fileName == 'advancedCouplerControl' then
+      local name = (definition.name or definition.fileName)..'_groupState'
+      for _, pair in ipairs(tableFromHeaderTable(definition.couplerNodes or {})) do
+        local touchesDent = dented[pair.cid1]
+        for _, target in pairs(type(pair.cid2) == 'table' and pair.cid2 or {pair.cid2}) do
+          touchesDent = touchesDent or dented[target]
+        end
+        if touchesDent then states[name] = (saved.states or {})[name] end
+      end
+    end
+  end
+  return {attached = attached, states = states}
+end
+
+local function median(values)
+  table.sort(values)
+  return values[math.ceil(#values / 2)] or 0
+end
+
+-- Saved positions are relative to the car's reference node, which a dent can move. Medians, because
+-- pieces torn off the car can be far from where they spawn.
+local function fitOffset(savedPositions, rotationDifference)
+  local x, y, z = {}, {}, {}
+  for _, node in pairs(v.data.nodes) do
+    local saved = node.name and savedPositions[node.name]
+    if saved then
+      local delta = vec3(obj:getNodePosition(node.cid)) - rotationDifference * saved
+      x[#x + 1], y[#y + 1], z[#z + 1] = delta.x, delta.y, delta.z
+    end
+  end
+  return vec3(median(x), median(y), median(z))
+end
+
+-- New lengths for the beams that join dented parts to fresh ones. At their spawned length they would
+-- pull the fresh part apart. save.partStates holds only the dented parts here.
+local function planFittedBeams(save, rotationDifference, offset)
+  local moved = {}
+  for _, state in pairs(save.partStates) do
+    for cid, node in pairs(state.nodes or {}) do
+      local newCid = nodeIDconvert[tostring(cid)]
+      if newCid ~= nil then moved[newCid] = rotationDifference * vec3(node.pos) + offset end
+    end
+  end
+
+  local lengths = {}
+  for _, beam in pairs(v.data.beams) do
+    local first, second = moved[beam.id1], moved[beam.id2]
+    local insideDentedParts = first and second and save.partStates[getParentPath(beam.partPath or '/')]
+    if (first or second) and not insideDentedParts and not actuatorBeamIds[beam.cid] then
+      local spawned = obj:nodeLength(beam.id1, beam.id2)
+      local fitted = ((first or vec3(obj:getNodePosition(beam.id1))) - (second or vec3(obj:getNodePosition(beam.id2)))):length()
+      local rest = obj:getBeamRestLength(beam.cid)
+      if spawned > 0.001 and fitted > 0.001 and rest > 0 then lengths[beam.cid] = rest * fitted / spawned end
+    end
+  end
+  return lengths
+end
+
+-- Broken beams between a dented part and a fresh one, such as the hinges of a door that came off.
+local function brokenJoints(save, partsToRepair)
+  local joints = getBeamsToChange(save.partStates, partsToRepair)
+  local broken = {}
+  for _, state in pairs(save.partStates) do
+    for cid, beam in pairs(state.beams or {}) do
+      if beam.broken and joints[tonumber(cid)] then broken[#broken + 1] = beam end
+    end
+  end
+  return broken
+end
+
+local function breakJoints(joints, savedNames)
+  local cidByName = {}
+  for _, node in pairs(v.data.nodes) do if node.name then cidByName[node.name] = node.cid end end
+  local pairsToBreak = {}
+  for _, beam in ipairs(joints) do
+    local first, second = cidByName[savedNames[tonumber(beam.idents[1])]], cidByName[savedNames[tonumber(beam.idents[2])]]
+    if first and second then
+      pairsToBreak[math.min(first, second) .. ':' .. math.max(first, second) .. ':' .. tostring(beam.idents[3])] = true
+    end
+  end
+  for _, beam in pairs(v.data.beams) do
+    if pairsToBreak[math.min(beam.id1, beam.id2) .. ':' .. math.max(beam.id1, beam.id2) .. ':' .. tostring(beam.beamType)] then
+      obj:breakBeam(beam.cid)
+    end
+  end
+end
+
+local function savedNodeNames(save)
+  local names = {}
+  for _, state in pairs(save.partStates) do
+    for cid, node in pairs(state.nodes or {}) do names[tonumber(cid)] = node.name or false end
+  end
+  return names
 end
 
 local function torsionAngle(positions)
@@ -781,7 +908,8 @@ local function finishTorsionRestoration()
   end
 end
 
-local function loadDamageData(filename, partsToRepair, partsToRemove)
+-- fitToFresh joins the dented parts to the undented partsToRepair without straining them.
+local function loadDamageData(filename, partsToRepair, partsToRemove, fitToFresh)
   if filename == nil then
     filename = defaultSaveFile()
   end
@@ -805,9 +933,18 @@ local function loadDamageData(filename, partsToRepair, partsToRemove)
   local latches = save.latches or captureLatches()
   mechanisms.cancel()
   cancelTorsionRestoration()
-  omitRepairedLatches(latches, partsToRepair, partsToRemove)
+  if fitToFresh then
+    latches = fitLatches(latches, captureLatches(), save, partsToRepair)
+  else
+    omitRepairedLatches(latches, partsToRepair, partsToRemove)
+  end
+  local freshPositions = fitToFresh and freshNodePositions(save, partsToRepair)
+  local joints = fitToFresh and brokenJoints(save, partsToRepair)
+  local nodeNames = fitToFresh and savedNodeNames(save)
   -- Calculate rotation difference between saved and current orientation
   local rotationDifference, beamsToAdjust, beamsToRemove = planDamageRestoration(partsToRepair, partsToRemove, save)
+  local offset = fitToFresh and fitOffset(freshPositions, rotationDifference)
+  local fittedLengths = fitToFresh and planFittedBeams(save, rotationDifference, offset) or {}
   local torsionTargets = planTorsionRestoration(save)
   if #torsionTargets > 0 then
     -- The first native batch can still evaluate the old pose against a newly restored target.
@@ -816,7 +953,9 @@ local function loadDamageData(filename, partsToRepair, partsToRemove)
     enablePhysicsStepHook()
   end
 
-  restoreSavedPartDamage(save, rotationDifference, beamsToAdjust, beamsToRemove)
+  restoreSavedPartDamage(save, rotationDifference, beamsToAdjust, beamsToRemove, offset)
+  for cid, length in pairs(fittedLengths) do obj:setBeamLength(cid, length) end
+  if joints then breakJoints(joints, nodeNames) end
 
   obj:commitLoad()
   restoreLatches(latches)

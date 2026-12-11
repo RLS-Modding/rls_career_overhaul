@@ -411,6 +411,7 @@ function installer.new(inputs)
       return false
     end
 
+    sharedParts.damage.markReplaced(session)
     local previewConfig = deepcopy(session.preview.config)
     previewConfig.vars = deepcopy(session.initial.vars or {})
     session.initial.config = previewConfig

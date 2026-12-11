@@ -23,7 +23,8 @@
           :path="slotInfo.path"
           :nicePath="slotInfo.nicePath"
           :slotNiceName="slotInfo.slotNiceName"
-          :partNiceName="slotInfo.partNiceName ? slotInfo.partNiceName : null" />
+          :partNiceName="slotInfo.partNiceName ? slotInfo.partNiceName : null"
+          :damage="slotInfo.damage" />
       </Accordion>
 
       <!-- else show the part tree only if children exists -->

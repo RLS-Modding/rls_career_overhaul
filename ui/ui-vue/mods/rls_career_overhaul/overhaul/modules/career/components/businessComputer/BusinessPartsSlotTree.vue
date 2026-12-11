@@ -14,7 +14,7 @@
       @selected="openSlot(childSlot.path)"
     >
       <template #caption>
-        <span class="slot-name">{{ childSlot.slotNiceName }}</span>
+        <span class="slot-name" :class="childSlot.damage && `slot-damage-${childSlot.damage.level}`">{{ childSlot.slotNiceName }}<span v-if="childSlot.damage?.text" class="slot-damage-text">{{ childSlot.damage.text }}</span></span>
       </template>
       <template #controls>
         <HouseButton
@@ -99,6 +99,19 @@ const setExpanded = (path, expanded) => emit("set-expanded", path, expanded)
   text-overflow: ellipsis;
   overflow: hidden;
   font-weight: 600;
+}
+// Damaged parts red, with how badly in small text; a healthy part holding damaged ones yellow.
+.slot-name.slot-damage-part {
+  color: #ff5c5c !important;
+}
+.slot-name.slot-damage-inside {
+  color: #ffc940 !important;
+}
+.slot-damage-text {
+  margin-left: 0.4em;
+  font-size: 0.72em;
+  opacity: 0.9;
+  white-space: nowrap;
 }
 :deep() {
   .bng-accitem-caption-content {

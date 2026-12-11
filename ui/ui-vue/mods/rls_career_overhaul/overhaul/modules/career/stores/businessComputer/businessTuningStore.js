@@ -13,7 +13,7 @@ import { useBusinessCartStore } from "./businessCartStore.js"
 
 // Keeps the first reading as the original, the latest reading as current, and derives the ratios and changes from both.
 // The session refs are passed in, so the readout reads the same refs the store was created with.
-function createPowerWeightReadout({ businessId, pulledOutVehicle, isDamageLocked, showDamageLockWarning }) {
+function createPowerWeightReadout({ businessId, pulledOutVehicle }) {
   const originalPower = ref(null)
   const originalWeight = ref(null)
   const currentPower = ref(null)
@@ -39,10 +39,6 @@ function createPowerWeightReadout({ businessId, pulledOutVehicle, isDamageLocked
 
   const updatePowerWeight = async () => {
     if (!businessId.value || !pulledOutVehicle.value?.vehicleId) return
-    if (isDamageLocked.value) {
-      showDamageLockWarning()
-      return
-    }
 
     try {
       lua.overhaul_career_business_computer.getVehiclePowerWeight(
@@ -99,8 +95,7 @@ function createPowerWeightReadout({ businessId, pulledOutVehicle, isDamageLocked
 
 export const useBusinessTuningStore = defineStore("overhaulBusinessTuning", () => {
   const sessionStore = useBusinessSessionStore()
-  const { pulledOutVehicle, businessId, isDamageLocked } = storeToRefs(sessionStore)
-  const { showDamageLockWarning } = sessionStore
+  const { pulledOutVehicle, businessId } = storeToRefs(sessionStore)
   const cartStore = useBusinessCartStore()
   const {
     partsCart, tuningCart, cartTabs, activeTabId, originalVehicleState, currentAppliedCartHash
@@ -110,14 +105,10 @@ export const useBusinessTuningStore = defineStore("overhaulBusinessTuning", () =
   const {
     originalPower, originalWeight, currentPower, currentWeight, originalCurveData, handlePowerWeightData,
     updatePowerWeight, powerToWeightRatio, originalPowerToWeightRatio, powerChange, weightChange, resetPowerWeight
-  } = createPowerWeightReadout({ businessId, pulledOutVehicle, isDamageLocked, showDamageLockWarning })
+  } = createPowerWeightReadout({ businessId, pulledOutVehicle })
 
   const requestVehicleTuningData = async (vehicleId) => {
     if (!businessId.value || !vehicleId) return null
-    if (isDamageLocked.value) {
-      showDamageLockWarning()
-      return null
-    }
 
     try {
       await lua.overhaul_career_business_computer.requestVehicleTuningData(businessId.value, vehicleId)
@@ -129,10 +120,6 @@ export const useBusinessTuningStore = defineStore("overhaulBusinessTuning", () =
 
   const applyVehicleTuning = async (vehicleId, tuningVars) => {
     if (!businessId.value || !vehicleId || !tuningVars) return false
-    if (isDamageLocked.value) {
-      showDamageLockWarning()
-      return false
-    }
     try {
       const success = await lua.overhaul_career_business_computer.applyVehicleTuning(businessId.value, vehicleId, tuningVars)
       return success
@@ -145,10 +132,6 @@ export const useBusinessTuningStore = defineStore("overhaulBusinessTuning", () =
     if (!businessId.value || !pulledOutVehicle.value?.vehicleId) {
       tuningCart.value = []
       saveCurrentTabState()
-      return
-    }
-    if (isDamageLocked.value) {
-      showDamageLockWarning()
       return
     }
 
@@ -213,10 +196,6 @@ export const useBusinessTuningStore = defineStore("overhaulBusinessTuning", () =
   }
 
   const initializeCartForVehicle = async () => {
-    if (isDamageLocked.value) {
-      showDamageLockWarning()
-      return
-    }
     cartTabs.value = [{ id: 'default', name: 'Build 1', parts: [], tuning: [], cartHash: generateCartHash([], []) }]
     activeTabId.value = 'default'
     partsCart.value = []

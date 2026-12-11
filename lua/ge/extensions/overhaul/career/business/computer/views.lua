@@ -10,6 +10,13 @@ function installer.new(inputs)
   -- Job completion -----------------------------------------------------------------------------------
 
   function api.completeJob(businessId, jobId)
+    local vehiclesApi = inputs.parts.vehicles
+    local lockInfo = not vehiclesApi.isRacingTeamBusinessId(businessId) and vehiclesApi.getDamageLockedVehicleInfo(businessId)
+    if lockInfo then
+      vehiclesApi.notifyDamageLocked(lockInfo)
+      return false
+    end
+
     local module, businessType = inputs.resolveBusinessModule(businessId)
     if module and module.completeJob then
       local finished = false
