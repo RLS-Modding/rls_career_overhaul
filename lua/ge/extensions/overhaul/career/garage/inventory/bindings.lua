@@ -8,6 +8,7 @@
 -- Inventory id <-> vehicle id bindings, adding/removing vehicles and part-condition updates.
 -- Acquisition fields are captured before condition replies can arrive.
 local bindings = {}
+local configNames = require('overhaul/lib/vehicles/configNames')
 
 function bindings.new(inputs)
   local garageState = inputs.state
@@ -84,22 +85,7 @@ function bindings.new(inputs)
       vehicles[inventoryId].configBaseValue =
         (catalogProfile and catalogProfile.catalogValue) or baseConfig.Value
       vehicles[inventoryId].takesNoInventorySpace = baseConfig.takesNoInventorySpace
-
-      if type(niceName) ~= "string" or niceName == "" then
-        local configInfo = baseConfig or core_vehicles.getConfig(vehicle.JBeam, configName)
-        if configInfo then
-          local configLabel, brand = configInfo.Name, configInfo.Brand
-          configLabel = core_locales.translateWithOrWithoutContext(configLabel)
-          brand = core_locales.translateWithOrWithoutContext(brand)
-          if type(configLabel) == "string" and configLabel ~= "" then
-            if type(brand) == "string" and brand ~= "" then
-              niceName = brand .. " " .. configLabel
-            else
-              niceName = configLabel
-            end
-          end
-        end
-      end
+      niceName = configNames.fromConfig(vehicle.JBeam, vehicleData.config.partConfigFilename) or niceName
     else
       log("D", "", "Couldnt find base value for added vehicle, so using default value")
       vehicles[inventoryId].configBaseValue = 1000

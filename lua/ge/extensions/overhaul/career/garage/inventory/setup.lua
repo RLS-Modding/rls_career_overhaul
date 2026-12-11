@@ -11,6 +11,7 @@ local setup = {}
 local serializedTable = require('overhaul/lib/save/serializedTable')
 local vehicleMap = require('overhaul/career/garage/inventory/vehicleMap')
 local levelData = require('overhaul/lib/world/levelData')
+local configNames = require('overhaul/lib/vehicles/configNames')
 
 function setup.new(inputs)
   -- State -----------------------------------------------------------------------------------------
@@ -517,6 +518,13 @@ function setup.new(inputs)
     end
   end
 
+  -- Saved records load before the model database is ready, so their names are filled in here.
+  local function upgradeVehicleNames()
+    for inventoryId, record in pairs(vehicles) do
+      if configNames.upgrade(record) then M.setVehicleDirty(inventoryId) end
+    end
+  end
+
   local function setupInventory(_levelPath)
     local _, savePath = overhaul_career_saveSystem.getCurrentProfile()
     if not savePath then
@@ -558,6 +566,7 @@ function setup.new(inputs)
     restorePlayer(levelName, justArrived)
     finalizeCareerPlacement(not data, levelName, justArrived)
     if M.reconcileGarageLocations then M.reconcileGarageLocations() end
+    upgradeVehicleNames()
     commands.setGameCamera()
     log("I", "career.inventory", string.format(
       "setupInventory: end walking=%s current=%s freecam=%s",
