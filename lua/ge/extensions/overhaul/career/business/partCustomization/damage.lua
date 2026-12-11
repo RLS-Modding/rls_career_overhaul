@@ -47,7 +47,7 @@ function installer.new(inputs)
   local function markPaidVehicleDamaged(record)
     local damaged = keptDamage.damagedOnly(record.conditions)
     for partPath in pairs(damaged) do
-      if keptDamage.underReplaced(keptDamage.slotOf(partPath) or "", record.replaced) then damaged[partPath] = nil end
+      if record.replaced[keptDamage.slotOf(partPath)] then damaged[partPath] = nil end
     end
     if not next(damaged) then return end
     lowerPaidConditions(record, damaged, true)
@@ -176,6 +176,24 @@ function installer.new(inputs)
     for slot in pairs(changedSlots(session)) do record.replaced[slot] = true end
   end
 
+  -- A build's conditions leave out parts fitted to a changed one, which would come out healthy.
+  -- partList is the build's parts by slot.
+  local function keepConditions(session, conditions, partList)
+    local record = records[keyFor(session.businessId, session.vehicleId)]
+    if not record then return end
+    local changed = changedSlots(session)
+    local damaged = keptDamage.damagedOnly(record.conditions)
+    for partPath, condition in pairs(damaged) do
+      local slot = keptDamage.slotOf(partPath)
+      if not slot or record.replaced[slot] or changed[slot] or slot .. (partList[slot] or "") ~= partPath then
+        damaged[partPath] = nil
+      else
+        conditions[partPath] = conditions[partPath] or deepcopy(condition)
+      end
+    end
+    keptDamage.lowerIntegrity(conditions, damaged)
+  end
+
   -- Parts list ---------------------------------------------------------------------------------------
 
   -- Whether this is the paid, damaged part in its slot, not replaced yet.
@@ -183,7 +201,7 @@ function installer.new(inputs)
     local record = records[keyFor(businessId, vehicleId)]
     if not record or not record.ready or not slotPath or not partName or partName == "" then return false end
     if not keptDamage.isDamaged(record.conditions[slotPath .. partName]) then return false end
-    if keptDamage.underReplaced(slotPath, record.replaced) then return false end
+    if record.replaced[slotPath] then return false end
     local session = sessionFor(record)
     local paid = session and session.initial and session.initial.partList
     return not paid or paid[slotPath] == partName
@@ -213,7 +231,7 @@ function installer.new(inputs)
       conditions = record.conditions,
       beamDamage = record.beamDamage,
       isReplaced = function(slot)
-        return keptDamage.underReplaced(slot, record.replaced) or keptDamage.underReplaced(slot, changed)
+        return record.replaced[slot] or changed[slot]
       end,
     })
     for _, slot in ipairs(tree.partsTree) do
@@ -227,6 +245,7 @@ function installer.new(inputs)
     discard = discard,
     isKept = function(businessId, vehicleId) return records[keyFor(businessId, vehicleId)] ~= nil end,
     isReplaceable = isReplaceable,
+    keepConditions = keepConditions,
     markReplaced = markReplaced,
     onUpdate = onUpdate,
     onVehicleSpawned = onVehicleSpawned,

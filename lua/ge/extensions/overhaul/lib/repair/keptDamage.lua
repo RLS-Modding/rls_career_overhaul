@@ -63,21 +63,12 @@ end
 
 -- Slots ----------------------------------------------------------------------------------------
 
--- Whether the slot, or a slot it sits inside, got a new part.
-function M.underReplaced(slot, replaced)
-  for replacedSlot in pairs(replaced or {}) do
-    if slot:sub(1, #replacedSlot) == replacedSlot then return true end
-  end
-  return false
-end
-
--- Slots whose dents go back on: damaged and not replaced. Nothing under a replaced part is included,
--- because the old bent shape of a child pulls its new, straight parent apart.
+-- Slots whose dents go back on: damaged and not replaced. Parts fitted to a replaced one are included.
 function M.slotsToRestore(conditions, replaced)
   local slots = {}
   for partPath, condition in pairs(conditions or {}) do
     local slot = M.slotOf(partPath)
-    if slot and M.isDamaged(condition) and not M.underReplaced(slot, replaced) then slots[slot] = true end
+    if slot and M.isDamaged(condition) and not replaced[slot] then slots[slot] = true end
   end
   return slots
 end
@@ -131,7 +122,8 @@ function M.beamDamage(file)
   return shares
 end
 
--- Loads the dents of the given slots back onto the car; every other slot stays as it spawned.
+-- Loads the dents of the given slots back onto the car; every other slot stays as it spawned, with the
+-- dented parts fitted to it.
 -- Returns how many slots were bent back.
 function M.reload(object, file, slots)
   local snapshot = object and readSnapshot(file)
@@ -143,7 +135,7 @@ function M.reload(object, file, slots)
   end
   if count > 0 then
     object:queueLuaCommand("extensions.load('overhaulDamageState'); "
-      .. vehicleCommands.call("overhaulDamageState", "loadDamageData", file, skip))
+      .. vehicleCommands.call("overhaulDamageState", "loadDamageData", file, skip, {}, true))
   end
   return count
 end

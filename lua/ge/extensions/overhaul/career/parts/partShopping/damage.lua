@@ -1,7 +1,8 @@
 -- Part shop damage: lets a damaged car be shopped for, and keeps the damage on every part that isn't replaced.
 -- The preview respawns the car without damage, so each visit starts with a snapshot of the car as driven.
--- Read opening, labels, preview tyres, checkout, then leaving without buying.
+-- Read opening, labels, preview, checkout, then leaving without buying.
 local keptDamage = require("overhaul/lib/repair/keptDamage")
+local conditionCompatibility = require("overhaul/lib/parts/conditionCompatibility")
 
 local M = {}
 
@@ -59,7 +60,21 @@ function M.create(ctx)
     for _, slot in pairs(data.searchSlotList or {}) do slot.damage = labels[slot.path] end
   end
 
-  -- Preview tyres ------------------------------------------------------------------------------
+  -- Preview ------------------------------------------------------------------------------------
+
+  -- Runs before the preview car gets its conditions, so it reports the parts still on it as damaged.
+  -- Otherwise the first save after checkout reads them back as healthy.
+  local function keepInPreview(conditions)
+    if not visit or visit.closed then return end
+    local cart = ctx.getShoppingCart()
+    local kept = keptDamage.damagedOnly(visit.conditions)
+    for partPath in pairs(kept) do
+      if cart and cart.partsIn[keptDamage.slotOf(partPath)] then kept[partPath] = nil end
+    end
+    keptDamage.lowerIntegrity(conditions, kept)
+    -- The car takes an empty state over the integrity number.
+    conditionCompatibility.normalizeEmptyIntegrityStates(conditions)
+  end
 
   -- A new tyre in the cart isn't fitted yet, so the preview's wheels would start from the old tyre's
   -- flat. They start fresh instead; a tyre taken back out of the cart gets its own state again.
@@ -117,10 +132,8 @@ function M.create(ctx)
       end
     end
     visit.replaced = replaced
-    visit.kept = keepConditions(inventoryId, visit.conditions, replaced)
+    keepConditions(inventoryId, visit.conditions, replaced)
     for _, part in pairs(cart.partsOut) do keepRemovedPartDamage(part, visit.conditions[part.partPath]) end
-    log("I", "partShopping", string.format("Checkout on vehicle %s: %d unreplaced parts kept their damage",
-      tostring(inventoryId), visit.kept))
   end
 
   -- Runs after the purchase cleared the car's saved damage: bends the unreplaced parts again.
@@ -168,6 +181,7 @@ function M.create(ctx)
     finishCheckout = finishCheckout,
     getVisit = function() return visit end,
     keepAtCheckout = keepAtCheckout,
+    keepInPreview = keepInPreview,
     label = label,
     refreshPreviewTyres = refreshPreviewTyres,
     -- A shop that failed to open hands back the visit it would have replaced.

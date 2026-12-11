@@ -69,6 +69,7 @@ function installer.new(inputs)
         conditions[part.slotPath .. part.partName] = deepcopy(stored or {integrityValue = 1, visualValue = 1, odometer = 0})
       end
     end
+    parts.damage.keepConditions(session, conditions, candidate)
     return require('overhaul/lib/business/partConditions').sanitizePartConditions(conditions,
       parts.preview.getPartConditionApplyOpts(config))
   end

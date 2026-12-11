@@ -1141,6 +1141,7 @@ local function updateInstalledParts(addedParts, removedParts)
   -- Fill the empty slots with initial vehicle parts using both methods
   fillEmptySlotsWithInitialParts(initialVehicle.config.partsTree, previewVehicle.config.partsTree)
 
+  damage.keepInPreview(previewVehicle.partConditions)
   -- Add the partCondition of the new parts to the previewVehicle
   for _, part in pairs(shoppingCart.partsIn) do
     previewVehicle.partConditions[part.partPath] = part.partCondition

@@ -34,13 +34,13 @@
                 {{ $translate.instant("ui.career.partShopping.removeCurrentPart") }}
               </div>
               <div v-else>
-                {{ part.description.description }}
+                {{ part.description.description }}{{ replacesDamaged(part) ? " (new, replaces damaged)" : "" }}
               </div>
             </span>
           </div>
           <div class="part-info-row">
             <!-- what is on the car now, and parts the player already owns (free to fit) -->
-            <span v-if="isInstalled(part)" class="part-chip chip-installed">
+            <span v-if="isInstalled(part) && !replacesDamaged(part)" class="part-chip chip-installed">
               <BngIcon :type="icons.checkmark" />Installed
             </span>
             <span v-if="part.partId" class="part-chip chip-owned">
@@ -97,6 +97,10 @@ const isInstalled = part => {
   const installed = partShoppingStore.partShoppingData?.vehicleSlotToPartMap?.[part.containingSlot]
   return !!installed && installed.name === part.name
 }
+
+// buying the part that is on the car again replaces a damaged one
+const replacesDamaged = part => isInstalled(part) && !!partShoppingStore.partShoppingData?.searchSlotList
+  ?.find?.(slot => slot.path === part.containingSlot && slot.damage?.level === "part")
 
 const { units } = useBridge()
 const searchTerm = ref("")
