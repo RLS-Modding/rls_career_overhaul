@@ -7,7 +7,7 @@ local conditionCompatibility = require("overhaul/lib/parts/conditionCompatibilit
 local M = {}
 
 function M.create(ctx)
-  -- The open visit: {inventoryId, file, conditions, tyres, beamDamage, replaced, closed}.
+  -- The open visit: {inventoryId, file, conditions, tyres, beamDamage, replaced, previews, dented, closed}.
   local visit
   local visitCount = 0
 
@@ -32,6 +32,7 @@ function M.create(ctx)
       -- One file per visit: a restore still running from the last checkout keeps its own.
       file = keptDamage.snapshotFile("shop_" .. tostring(inventoryId) .. "_" .. visitCount),
       conditions = deepcopy(record and record.partConditions or {}),
+      previews = 0,
       tyres = overhaul_career_maintenance_tireSystem.captureTireStates(inventoryId),
     }
     local object = vehicleObject(inventoryId)
@@ -70,10 +71,23 @@ function M.create(ctx)
 
   -- Preview ------------------------------------------------------------------------------------
 
+  local function slotsInCart()
+    local slots = {}
+    local cart = ctx.getShoppingCart()
+    for _, parts in ipairs({cart and cart.partsIn or {}, cart and cart.partsOut or {}}) do
+      for slot, part in pairs(parts) do
+        slots[slot] = true
+        if part.containingSlot then slots[part.containingSlot] = true end
+      end
+    end
+    return slots
+  end
+
   -- Runs before the preview car gets its conditions, so it reports the parts still on it as damaged.
   -- Otherwise the first save after checkout reads them back as healthy.
   local function keepInPreview(conditions)
     if not visit or visit.closed then return end
+    visit.previews, visit.dented = visit.previews + 1, nil
     local cart = ctx.getShoppingCart()
     local kept = keptDamage.damagedOnly(visit.conditions)
     for partPath in pairs(kept) do
@@ -82,6 +96,19 @@ function M.create(ctx)
     keptDamage.lowerIntegrity(conditions, kept)
     -- The car takes an empty state over the integrity number.
     conditionCompatibility.normalizeEmptyIntegrityStates(conditions)
+  end
+
+  -- Each preview respawns the car straight, so bend the parts that aren't in the cart again.
+  local function showInPreview()
+    if not visit or visit.closed then return end
+    local opened, preview = visit, visit.previews
+    core_jobsystem.create(function(job)
+      job.sleep(keptDamage.RESTORE_DELAY)
+      if visit ~= opened or opened.closed or opened.previews ~= preview then return end
+      local slots = keptDamage.slotsToRestore(opened.conditions, slotsInCart())
+      keptDamage.reload(vehicleObject(opened.inventoryId), opened.file, slots)
+      opened.dented = true
+    end)
   end
 
   -- A new tyre in the cart isn't fitted yet, so the preview's wheels would start from the old tyre's
@@ -131,14 +158,8 @@ function M.create(ctx)
   local function keepAtCheckout(inventoryId)
     if not visit or visit.inventoryId ~= inventoryId then return end
     restoreTyres()
-    local replaced = {}
     local cart = ctx.getShoppingCart()
-    for _, parts in ipairs({cart.partsIn, cart.partsOut}) do
-      for slot, part in pairs(parts) do
-        replaced[slot] = true
-        if part.containingSlot then replaced[part.containingSlot] = true end
-      end
-    end
+    local replaced = slotsInCart()
     visit.replaced = replaced
     keepConditions(inventoryId, visit.conditions, replaced)
     for _, part in pairs(cart.partsOut) do keepRemovedPartDamage(part, visit.conditions[part.partPath]) end
@@ -157,10 +178,11 @@ function M.create(ctx)
     end
     core_jobsystem.create(function(job)
       job.sleep(keptDamage.RESTORE_DELAY)
-      local count = keptDamage.reload(vehicleObject(bought.inventoryId), bought.file, slots)
-      if count > 0 then
-        log("I", "partShopping", string.format("Reloaded the damage of %d unreplaced parts on vehicle %s",
-          count, tostring(bought.inventoryId)))
+      -- The bought car is the last preview, which usually has its dents already.
+      local dented = bought.dented
+        or keptDamage.reload(vehicleObject(bought.inventoryId), bought.file, slots) > 0
+      if dented then
+        log("I", "partShopping", "Kept the damage of unreplaced parts on vehicle " .. tostring(bought.inventoryId))
         job.sleep(keptDamage.CAPTURE_DELAY)
         overhaul_career_repair_damageManager.saveDamageState(bought.inventoryId)
       end
@@ -173,14 +195,14 @@ function M.create(ctx)
 
   -- Leaving without buying ---------------------------------------------------------------------
 
-  -- Returns the snapshot of the car as it was driven in.
+  -- Returns the snapshot of the car as it was driven in, and whether a preview has replaced that car.
   local function cancel()
     if not visit then return nil end
     restoreTyres()
     visit.closed = true
-    local file = visit.file
+    local file, previewed = visit.file, visit.previews > 0
     visit = nil
-    return file
+    return file, previewed
   end
 
   return {
@@ -192,6 +214,8 @@ function M.create(ctx)
     keepInPreview = keepInPreview,
     label = label,
     refreshPreviewTyres = refreshPreviewTyres,
+    removeSnapshot = keptDamage.removeSnapshot,
+    showInPreview = showInPreview,
     -- A shop that failed to open hands back the visit it would have replaced.
     setVisit = function(previous) visit = previous end,
   }

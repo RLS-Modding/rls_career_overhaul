@@ -735,6 +735,36 @@ local function freshNodePositions(save, partsToRepair)
   return positions
 end
 
+-- Committing drops every latch on the car. One that touches a dented part takes its saved state back;
+-- one between fresh parts, such as a good door on a new frame, stays as it is now.
+local function fitLatches(saved, current, save, partsToRepair)
+  local dented = {}
+  for _, node in pairs(v.data.nodes) do
+    local path = getParentPath(node.partPath or '/')
+    if node.name and save.partStates[path] and not shouldProcessPart(path, partsToRepair) then dented[node.name] = true end
+  end
+  local attached, states = {}, {}
+  for first, second in pairs(saved.attached or {}) do
+    if dented[first] or dented[second] then attached[first] = second end
+  end
+  for first, second in pairs(current.attached or {}) do
+    if not dented[first] and not dented[second] then attached[first] = second end
+  end
+  for _, definition in ipairs(v.data.controller or {}) do
+    if definition.fileName == 'advancedCouplerControl' then
+      local name = (definition.name or definition.fileName)..'_groupState'
+      for _, pair in ipairs(tableFromHeaderTable(definition.couplerNodes or {})) do
+        local touchesDent = dented[pair.cid1]
+        for _, target in pairs(type(pair.cid2) == 'table' and pair.cid2 or {pair.cid2}) do
+          touchesDent = touchesDent or dented[target]
+        end
+        if touchesDent then states[name] = (saved.states or {})[name] end
+      end
+    end
+  end
+  return {attached = attached, states = states}
+end
+
 local function median(values)
   table.sort(values)
   return values[math.ceil(#values / 2)] or 0
@@ -903,7 +933,11 @@ local function loadDamageData(filename, partsToRepair, partsToRemove, fitToFresh
   local latches = save.latches or captureLatches()
   mechanisms.cancel()
   cancelTorsionRestoration()
-  omitRepairedLatches(latches, partsToRepair, partsToRemove)
+  if fitToFresh then
+    latches = fitLatches(latches, captureLatches(), save, partsToRepair)
+  else
+    omitRepairedLatches(latches, partsToRepair, partsToRemove)
+  end
   local freshPositions = fitToFresh and freshNodePositions(save, partsToRepair)
   local joints = fitToFresh and brokenJoints(save, partsToRepair)
   local nodeNames = fitToFresh and savedNodeNames(save)

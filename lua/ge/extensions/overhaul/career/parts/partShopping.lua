@@ -429,6 +429,7 @@ local function updatePreviewVehicle(currentPartConditions)
   updateShoppingCart()
   sendShoppingDataToUI()
   damage.refreshPreviewTyres()
+  damage.showInPreview()
   require('overhaul/lib/vehicles/freeze').set('overhaul_career_parts_partShopping', overhaul_career_garage_inventory.getVehicleIdFromInventoryId(previewVehicle.id), true)
 
   if drafts.isRestoreInProgress() then
@@ -1272,7 +1273,7 @@ local function restoreVehicleAndEndShopping()
     vehicles[currentVehicleInventoryId] = restored
   end
 
-  local drivenDamage = damage.cancel()
+  local drivenDamage, previewed = damage.cancel()
   extensions.hook("onOverhaulPartShoppingCancelled")
   if overhaul_career_garage_inventory.clearStagedSaveRelationships then overhaul_career_garage_inventory.clearStagedSaveRelationships() end
   if not vehicleRemoved then
@@ -1283,7 +1284,8 @@ local function restoreVehicleAndEndShopping()
     -- the car was driven in with.
     overhaul_career_garage_inventory.spawnVehicle(inventoryId, 2, function(ok)
       if ok ~= false then damageManager.saveDamageState(inventoryId) end
-    end, nil, nil, changedBuild and {prepareReplacement = function()
+      damage.removeSnapshot(drivenDamage)
+    end, nil, nil, (changedBuild or previewed) and {prepareReplacement = function()
       if not damageManager.adoptDamageSnapshot(inventoryId, drivenDamage) then damageManager.clearDamageState(inventoryId) end
       return true
     end} or nil)
