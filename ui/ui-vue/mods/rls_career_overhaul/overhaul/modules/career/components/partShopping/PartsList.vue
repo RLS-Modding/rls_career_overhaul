@@ -99,8 +99,8 @@ const isInstalled = part => {
 }
 
 // buying the part that is on the car again replaces a damaged one
-const replacesDamaged = part => isInstalled(part) && !!partShoppingStore.partShoppingData?.searchSlotList
-  ?.find?.(slot => slot.path === part.containingSlot && slot.damage?.level === "part")
+const replacesDamaged = part => !part.partId && !part.emptyPlaceholder && !!partShoppingStore.partShoppingData?.searchSlotList
+  ?.find?.(slot => slot.path === part.containingSlot && slot.damagedPartName === part.name)
 
 const { units } = useBridge()
 const searchTerm = ref("")
@@ -115,7 +115,10 @@ let savedScrollTop = 0
 let restoringScroll = false
 
 const displayedParts = computed(() => {
-  const parts = partShoppingStore.filteredParts || []
+  const listed = partShoppingStore.filteredParts || []
+  // the replacement for a damaged part comes first
+  const replacement = listed.find(replacesDamaged)
+  const parts = replacement ? [replacement, ...listed.filter(part => part !== replacement)] : listed
   if (!searchTerm.value) return parts
 
   const term = searchTerm.value.toLowerCase()

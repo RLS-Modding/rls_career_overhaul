@@ -208,6 +208,7 @@ local drafts = draftsLib.create({
 
 local damage = damageLib.create({
   getShoppingCart = function() return shoppingCart end,
+  getInitialPartList = function() return initialVehicle and initialVehicle.partList or {} end,
   onDamageKnown = function() labelPublishedDamage() end,
 })
 

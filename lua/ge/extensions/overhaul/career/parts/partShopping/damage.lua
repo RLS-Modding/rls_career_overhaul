@@ -50,14 +50,22 @@ function M.create(ctx)
     if not visit or not data.partTree then return end
     local cartSlots = data.shoppingCart and data.shoppingCart.partsIn or {}
     visit.beamDamage = visit.beamDamage or keptDamage.beamDamage(visit.file)
+    -- The preview's own wheels overwrite the live layout, so show the flats the visit opened with.
+    local flats = keptDamage.flatTyres(visit.tyres and visit.tyres.layout)
     local labels = keptDamage.labelTree(data.partTree, {
       conditions = visit.conditions,
       beamDamage = visit.beamDamage,
-      -- The preview's own wheels overwrite the live layout, so show the flats the visit opened with.
-      flats = keptDamage.flatTyres(visit.tyres and visit.tyres.layout),
+      flats = flats,
       isReplaced = function(slot) return cartSlots[slot] ~= nil end,
     })
-    for _, slot in pairs(data.searchSlotList or {}) do slot.damage = labels[slot.path] end
+    local initialParts = ctx.getInitialPartList()
+    for _, slot in pairs(data.searchSlotList or {}) do
+      slot.damage = labels[slot.path]
+      -- The part a new copy would replace, named even while that copy is in the cart.
+      local partName = initialParts[slot.path]
+      local damaged = partName and (flats[slot.path] or keptDamage.isDamaged(visit.conditions[slot.path .. partName]))
+      slot.damagedPartName = damaged and partName or nil
+    end
   end
 
   -- Preview ------------------------------------------------------------------------------------

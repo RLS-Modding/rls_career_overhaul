@@ -235,7 +235,8 @@ const partsForSlot = slot => {
       })
     }
   }
-  return result
+  // the replacement for a damaged part comes first, above removing it
+  return result.sort((a, b) => Number(!!b.source?.replacesDamaged && !b.inventory) - Number(!!a.source?.replacesDamaged && !a.inventory))
 }
 
 const allCargoParts = computed(() => slots.value.flatMap(slot =>
