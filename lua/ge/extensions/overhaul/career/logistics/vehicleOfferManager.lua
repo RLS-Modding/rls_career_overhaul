@@ -529,6 +529,21 @@ local function getSpawnParkingSpot(offer, vehId)
 end
 
 local PICKUP_BLOCKED_MSG = "Pickup spot is blocked. Move the existing vehicle out of the pickup bay, then accept this load again."
+local PICKUP_NEARBY_MSG = "The pickup spot is blocked, so your assigned vehicle is parked nearby."
+
+-- Parks an offer's vehicle on clear ground near its blocked pickup bay. False when nothing there is clear.
+local function placeOfferNearby(offer, vehId)
+  local path = offer.spawnLocation and offer.spawnLocation.psPath
+  local spot = path and dGenerator.getParkingSpotByPath(path)
+  local veh = getObjectByID(vehId)
+  if not spot or not veh then return false end
+  local placed = require('overhaul/lib/vehicles/placement').placeNearSpots(veh, {spot})
+  if placed then
+    log("I", "vehicleOfferManager", string.format("Pickup bay %s is blocked; placed offer %s nearby", path, tostring(offer.id)))
+  end
+  return placed
+end
+
 local function makeSpawnOfferSteps(offerId, fadeToBlack, postDelay, audience)
   local offer = getOfferById(offerId)
   if not offer or not dGeneral.canAcceptOffer(offer, audience) or offer.spawned or offer._spawning then return {} end
@@ -543,11 +558,12 @@ local function makeSpawnOfferSteps(offerId, fadeToBlack, postDelay, audience)
     return {}
   end
 
+  -- Employment spawns anyway when the bay is blocked and parks the vehicle nearby; everyone else waits for the bay.
   local _, spotFail = getSpawnParkingSpot(offer)
-  if spotFail == "occupied" then
+  if spotFail == "occupied" and audience ~= "employment" then
     offer._lastSpawnFailReason = "occupied"
-    -- Broker and cargo screen pickups tell the player; employment and other callers handle it themselves.
-    if audience ~= "employment" and (offer.brokerId or offer.spawnWhenCommitingCargo) then
+    -- Broker and cargo screen pickups tell the player; other callers handle it themselves.
+    if offer.brokerId or offer.spawnWhenCommitingCargo then
       ui_message(PICKUP_BLOCKED_MSG, 8, "warning")
     end
     return {}
@@ -632,7 +648,8 @@ local function makeSpawnOfferSteps(offerId, fadeToBlack, postDelay, audience)
       end
       restorePlayerSeat()
       local ps, spotFail = getSpawnParkingSpot(offer, vehId)
-      if not ps then
+      local nearby = not ps and spotFail == "occupied" and audience == "employment" and placeOfferNearby(offer, vehId)
+      if not ps and not nearby then
         local reason = spotFail or "noSpot"
         if spotFail == "occupied" then
           -- Employment enters its spawn-blocked state, which posts the one waiting notice.
@@ -644,12 +661,13 @@ local function makeSpawnOfferSteps(offerId, fadeToBlack, postDelay, audience)
         end
         return abortSpawn(reason)
       end
-      local ok = pcall(function()
+      local ok = nearby or pcall(function()
       ps:moveResetVehicleTo(vehId, nil, false, nil, nil, true)
       end)
       if not ok then
         return abortSpawn("placement")
       end
+      if nearby then ui_message(PICKUP_NEARBY_MSG, 6, "info") end
       restorePlayerSeat()
       local veh = getObjectByID(vehId)
       if not veh then

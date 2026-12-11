@@ -12,8 +12,6 @@ local M = {}
 local parkingReservation = require('overhaul/lib/parking/reservation')
 
 local MAX_ACCESS_POINT_ANCHORS = 3
-local ROAD_SEARCH_RADIUS = 250
-local MAX_ROAD_ANCHORS = 10
 -- Gap between a company truck and the trailer placed behind it.
 local TRAILER_GAP = 1.2
 -- A truck farther than this from the trailer's spots has left the yard.
@@ -104,15 +102,6 @@ end
 
 -- Nearby fallback -----------------------------------------------------------------------------------
 
--- safeTeleport turns vehicles half a turn, so headings are stored turned back (see placement.lua).
-local function spotAnchor(spot)
-  return {pos = spot.pos, rot = quat(0, 0, 1, 0) * quat(spot.rot)}
-end
-
-local function headingAnchor(pos, forward)
-  return {pos = pos, rot = quat(0, 0, 1, 0) * quatFromDir(forward, vec3(0, 0, 1))}
-end
-
 local function horizontalDistance(a, b)
   return vec3(a.x - b.x, a.y - b.y, 0):length()
 end
@@ -136,7 +125,7 @@ local function fallbackSpots(fac, vehObj, spots)
 end
 
 -- Lined up behind the facility's company truck, ready to hitch, while that truck is still in the yard.
-local function behindTruckAnchor(services, fac, vehObj, yardPos)
+local function behindTruckTransform(services, fac, vehObj, yardPos)
   local truckId = services.lastTruckByFacility[fac.id]
   local truck = truckId and getObjectByID(truckId)
   if not truck or horizontalDistance(truck:getPosition(), yardPos) > TRUCK_NEARBY_RADIUS then return nil end
@@ -145,54 +134,15 @@ local function behindTruckAnchor(services, fac, vehObj, yardPos)
   local center, truckHalf = vec3(truckBox:getCenter()), truckBox:getHalfExtents()
   local pos = center - forward * (truckHalf.y + TRAILER_GAP + trailerBox:getHalfExtents().y)
   pos.z = center.z - truckHalf.z
-  return headingAnchor(pos, forward)
+  return require('overhaul/lib/vehicles/placement').headingTransform(pos, forward)
 end
 
--- The nearest drivable road nodes, on the side of the road traffic keeps to.
-local function roadAnchors(yardPos)
-  local mapData = map.getMap()
-  local nodes = mapData and mapData.nodes or {}
-  local legalSide = map.getRoadRules().rightHandDrive and -1 or 1
-  local found = {}
-  for _, node in pairs(nodes) do
-    local distance = (node.pos - yardPos):length()
-    if distance <= ROAD_SEARCH_RADIUS then
-      for otherId, link in pairs(node.links or {}) do
-        local other = nodes[otherId]
-        local delta = other and vec3(other.pos.x - node.pos.x, other.pos.y - node.pos.y, 0)
-        if delta and delta:length() > 0.1 and (link.drivability or 1) > 0.25 then
-          local forward = delta / delta:length()
-          local side = vec3(forward.y, -forward.x, 0) * legalSide
-          found[#found + 1] = {distance = distance, pos = node.pos + side * (node.radius or 0) * 0.5, forward = forward}
-          break
-        end
-      end
-    end
-  end
-  table.sort(found, function(a, b) return a.distance < b.distance end)
-  local anchors = {}
-  for i = 1, math.min(MAX_ROAD_ANCHORS, #found) do anchors[i] = headingAnchor(found[i].pos, found[i].forward) end
-  return anchors
-end
-
--- Places the vehicle on clear ground: a trailer behind its truck, then around the spots, then along nearby roads.
+-- Places the vehicle on clear ground: a trailer behind its truck, then anything around the spots or on a nearby road.
 local function placeNearby(services, fac, vehObj, spots, isTrailer)
-  local placement = require('overhaul/lib/vehicles/placement')
-  local function tryAnchors(anchors)
-    for _, anchor in ipairs(anchors) do
-      if placement.place(vehObj, anchor, {requireClear = true, resetVehicle = true}) then return true end
-    end
-    return false
-  end
-
   spots = fallbackSpots(fac, vehObj, spots)
   if not spots[1] then return false end
-  local anchors = {}
-  if isTrailer then anchors[1] = behindTruckAnchor(services, fac, vehObj, spots[1].pos) end
-  for _, spot in ipairs(spots) do
-    if spot.pos and spot.rot then anchors[#anchors + 1] = spotAnchor(spot) end
-  end
-  return tryAnchors(anchors) or tryAnchors(roadAnchors(spots[1].pos))
+  local first = isTrailer and behindTruckTransform(services, fac, vehObj, spots[1].pos) or nil
+  return require('overhaul/lib/vehicles/placement').placeNearSpots(vehObj, spots, first)
 end
 
 -- Facility ------------------------------------------------------------------------------------------

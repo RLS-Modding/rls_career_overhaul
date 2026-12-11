@@ -10,6 +10,8 @@ local GROUND_PROBE = 16
 local MAX_GROUND_DELTA = 5
 local MAX_GROUND_RISE = 2
 local MAX_FOOTPRINT_STEP = 1
+local ROAD_SEARCH_RADIUS = 250
+local MAX_ROAD_TRANSFORMS = 10
 local DOWN = vec3(0, 0, -1)
 
 local STRATEGIES = {
@@ -318,6 +320,44 @@ local function scheduleVerify(veh, transform, options)
   end)
 end
 
+-- Near spots ----------------------------------------------------------------------------------------
+
+-- safeTeleport turns vehicles half a turn, so the headings here are stored turned back.
+local function spotTransform(spot)
+  return {pos = spot.pos, rot = quat(0, 0, 1, 0) * quat(spot.rot)}
+end
+
+local function headingTransform(pos, forward)
+  return {pos = pos, rot = quat(0, 0, 1, 0) * quatFromDir(forward, vec3(0, 0, 1))}
+end
+
+-- The nearest drivable road nodes, on the side of the road traffic keeps to.
+local function roadTransforms(origin)
+  local mapData = map.getMap()
+  local nodes = mapData and mapData.nodes or {}
+  local legalSide = map.getRoadRules().rightHandDrive and -1 or 1
+  local found = {}
+  for _, node in pairs(nodes) do
+    local distance = (node.pos - origin):length()
+    if distance <= ROAD_SEARCH_RADIUS then
+      for otherId, link in pairs(node.links or {}) do
+        local other = nodes[otherId]
+        local delta = other and vec3(other.pos.x - node.pos.x, other.pos.y - node.pos.y, 0)
+        if delta and delta:length() > 0.1 and (link.drivability or 1) > 0.25 then
+          local forward = delta / delta:length()
+          local side = vec3(forward.y, -forward.x, 0) * legalSide
+          found[#found + 1] = {distance = distance, pos = node.pos + side * (node.radius or 0) * 0.5, forward = forward}
+          break
+        end
+      end
+    end
+  end
+  table.sort(found, function(a, b) return a.distance < b.distance end)
+  local transforms = {}
+  for i = 1, math.min(MAX_ROAD_TRANSFORMS, #found) do transforms[i] = headingTransform(found[i].pos, found[i].forward) end
+  return transforms
+end
+
 -- Public API ----------------------------------------------------------------------------------------
 
 -- The point AIR_HEIGHT above a transform, where a vehicle can be spawned before it is placed.
@@ -344,6 +384,24 @@ function M.place(veh, transform, options)
     return true
   end
   return false
+end
+
+M.headingTransform = headingTransform
+
+-- For a vehicle whose parking spots are taken: clear ground at the first transform (optional), then around each spot,
+-- then along the nearest roads. Returns false, leaving the vehicle where it is, when nothing is clear.
+function M.placeNearSpots(veh, spots, first)
+  local transforms = {first}
+  for _, spot in ipairs(spots) do
+    if spot.pos and spot.rot then transforms[#transforms + 1] = spotTransform(spot) end
+  end
+  local function tryTransforms(list)
+    for _, transform in ipairs(list) do
+      if M.place(veh, transform, {requireClear = true, resetVehicle = true}) then return true end
+    end
+    return false
+  end
+  return tryTransforms(transforms) or (spots[1] and tryTransforms(roadTransforms(spots[1].pos))) or false
 end
 
 return M
