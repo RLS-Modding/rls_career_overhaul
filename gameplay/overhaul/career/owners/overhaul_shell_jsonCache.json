@@ -1,0 +1,11 @@
+{
+  "id": "overhaul_shell_jsonCache",
+  "order": 96,
+  "module": "overhaul/shell/jsonCache",
+  "scopes": [
+    {
+      "id": "shell",
+      "order": 0
+    }
+  ]
+}
