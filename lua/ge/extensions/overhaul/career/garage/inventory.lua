@@ -58,6 +58,8 @@ garageState.accessTimerAccumulator = 0
 garageState.inventorySetupDone = false
 garageState.lastFailedSpawnPos = nil
 garageState.hardcoreStarterGranted = false
+garageState.challengeStarterGranted = false
+garageState.challengeStarterRetryNotified = false
 
 -- Garage helpers ----------------------------------------------------------------------------------
 
@@ -1052,6 +1054,7 @@ M.onUpdate = onUpdate
 M.onInstabilityDetected = onInstabilityDetected
 M.onBeforeWalkingModeToggled = parts.ui.onBeforeWalkingModeToggled
 M.onOverhaulActive = parts.setup.onOverhaulActive
+M.onOverhaulChallengeRestored = parts.setup.onOverhaulChallengeRestored
 M.onWorldReadyState = parts.setup.onWorldReadyState
 M.onOverhaulEnterVehicleFinished = parts.ui.onOverhaulEnterVehicleFinished
 M.onExitVehicleInventory = parts.ui.onExitVehicleInventory

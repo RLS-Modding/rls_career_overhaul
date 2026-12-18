@@ -224,6 +224,20 @@ local function clearFreshCareerProfile(savePath, challengeId)
   overhaul_career_saveMigration.stampCurrentLayout(savePath)
 end
 
+-- The career creation entry for a challenge id, or nil when no discovered challenge has it.
+local function findChallengeOption(challengeId)
+  if not challengeId then return nil end
+  for _, challenge in ipairs(overhaul_career_challengeModes.getChallengeOptionsForCareerCreation() or {}) do
+    if challenge.id == challengeId then return challenge end
+  end
+  return nil
+end
+
+local function challengeStartsWithoutGarage(challengeId)
+  local challenge = findChallengeOption(challengeId)
+  return challenge ~= nil and challenge.startingGarageMode == "none"
+end
+
 -- Choices for a save that has never been written: pending state, then the files modules read at activation.
 local function applyNewSaveChoices(career, start, request, savePath)
   local selectedDifficultyMode = resolveDifficultyMode(request.difficultyMode, request.hardcore == true)
@@ -236,8 +250,9 @@ local function applyNewSaveChoices(career, start, request, savePath)
   -- Persist before modules activate so a crash/reload cannot lose hardcore.
   difficultyModePersist.writeModeToSave(savePath, selectedDifficultyMode, start.pendingDifficultyOverrides)
   start.pendingExperimentalMaintenanceEnabled = request.experimentalMaintenanceEnabled == true
-  -- Hardcore always starts with no garage, regardless of UI payload.
-  if selectedDifficultyMode == "hardcore" then
+  -- Hardcore and no-garage challenges always start with no garage, regardless of UI payload.
+  -- Saving "none" keeps a reload from granting a requested garage before the challenge rules are restored.
+  if selectedDifficultyMode == "hardcore" or challengeStartsWithoutGarage(request.challengeId) then
     start.pendingStartingGaragePreference = normalizeStartingGaragePreference("none", nil)
   else
     start.pendingStartingGaragePreference = normalizeStartingGaragePreference(request.startingGarageMode, request.startingGarageId)
@@ -280,17 +295,10 @@ end
 local function chooseStartingMap(request)
   local mapToUse = request.startingMap
   local challengeMap = false
-  if request.challengeId then
-    local challengeOptions = overhaul_career_challengeModes.getChallengeOptionsForCareerCreation()
-    if challengeOptions then
-      for _, challenge in ipairs(challengeOptions) do
-        if challenge.id == request.challengeId and challenge.map then
-          mapToUse = challenge.map
-          challengeMap = true
-          break
-        end
-      end
-    end
+  local challenge = findChallengeOption(request.challengeId)
+  if challenge and challenge.map then
+    mapToUse = challenge.map
+    challengeMap = true
   end
   if mapToUse then return mapToUse, challengeMap end
   return levelData.defaultMap()
