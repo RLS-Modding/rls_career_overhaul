@@ -16,6 +16,7 @@ local spawning = {}
 local LOG_TAG = "loanerVehicles"
 local LOANER_NO_SPACE_MSG = "There are no parking spots for loaner vehicles of this type."
 local LOANER_OCCUPIED_MSG = "Vehicle spawn area is blocked. Clear the marked stalls, then retry."
+local COMPANY_NEARBY_MSG = "The usual spawn spot is unavailable, so your company vehicle is parked nearby."
 local BLOCKED_TASK_ID = "loaner-spawn-blocked"
 -- A stall with a car rolling faster than this (m/s, squared) counts as moving.
 local MOVING_SPEED_SQUARED = 0.25 * 0.25
@@ -357,6 +358,9 @@ function spawning.new(inputs)
       abortLoanerNoSpace(attempt.vehObj, attempt.offer, placeReason)
       inputs.state.vehicleAdded = true
       return
+    end
+    if placeReason == "nearby" then
+      ui_message(COMPANY_NEARBY_MSG, 6, "loanerNearby")
     end
     attempt.offer.vehPos = attempt.vehObj:getPosition() or (bestParkingSpot and bestParkingSpot.pos)
     attempt.batch.lookAtPos = attempt.offer.vehPos
