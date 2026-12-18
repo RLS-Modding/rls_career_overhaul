@@ -88,6 +88,19 @@ function lib.create(ctx)
     return routeDistanceLeft(ctx.player.routePlanner, veh:getPosition()) or 0
   end
 
+  -- Stock 0.41 hook (gameplay/taxi.lua): the active ride ended, with how far it got.
+  local function hookRideEnded(reason)
+    if not ctx.player.currentTaxiId then return end
+    extensions.hook("onTaxiRideEnded", {
+      reason = reason,
+      phase = ctx.player.currentPhase,
+      routeDistance = ctx.player.totalRouteDistance,
+      distanceLeft = getDistanceLeft(),
+      skipped = ctx.player.hasSkipped == true,
+      fare = ctx.player.fareData and ctx.player.fare or nil, -- career only
+    })
+  end
+
   -- Cap the commit distance so a fast cab still sheds speed during its approach.
   local function getCommitStopDist(veh)
     local speed = veh:getVelocity():len()
@@ -653,6 +666,7 @@ function lib.create(ctx)
   end
 
   local function onTrafficStopped()
+    hookRideEnded("trafficStopped")
     forgetAllTaxis()
     ctx.taxiRuntime.clearTaxiBillboards()
     if ctx.player.idleCameraActive then setIdleCamera(false) end
@@ -968,6 +982,7 @@ function lib.create(ctx)
     local roadPos = getPlayerRoadPos()
     if not roadPos then
       showMessage(_tr("ui.taxi.tooFarFromRoad"), false, 4)
+      extensions.hook("onTaxiCalled", "tooFarFromRoad")
       return
     end
 
@@ -981,6 +996,7 @@ function lib.create(ctx)
       if targetPos then
         addPickupTaxi(nearbyId, true, targetPos)
         showMessage(_tr("ui.taxi.onTheWay"), false, 4)
+        extensions.hook("onTaxiCalled", "dispatched")
         return
       end
       -- this taxi couldn't be routed; release it and try the next nearest
@@ -989,9 +1005,11 @@ function lib.create(ctx)
     end
 
     -- no active taxi could reach the player; fall back to a reserved one
-    if not dispatchReservedTaxi(playerPos) then
+    local dispatched = dispatchReservedTaxi(playerPos)
+    if not dispatched then
       showMessage(_tr("ui.taxi.noTaxiAvailable"), false, 4)
     end
+    extensions.hook("onTaxiCalled", dispatched and "dispatched" or "noTaxiAvailable")
   end
 
   local function kickPlayerOut(message)
@@ -1011,6 +1029,7 @@ function lib.create(ctx)
   end
 
   local function leaveTaxi(message)
+    hookRideEnded("exited")
     -- charge the fare (career only)
     if ctx.player.fare and ctx.player.fare > 0 and overhaul_career_career.isActive() then
       local label = _tr("ui.taxi.fareLabel")

@@ -45,6 +45,10 @@ function C:init(id, role)
   end
 
   getObjectByID(id):setMeshAlpha(1, '') -- force vehicle to be visible
+  -- stock 0.41: keep empty seat occupants hidden; Overhaul passengers are re-shown right after
+  if gameplay_seatOccupants and gameplay_seatOccupants.refreshOccupantMeshes and obj:isPlayerControlled() then
+    gameplay_seatOccupants.refreshOccupantMeshes(id)
+  end
   if overhaul_vehicles_passengerOccupants then overhaul_vehicles_passengerOccupants.onVehicleVisible(id) end
 
   self.collisions = {} -- keys: vehicle id, values: collision data

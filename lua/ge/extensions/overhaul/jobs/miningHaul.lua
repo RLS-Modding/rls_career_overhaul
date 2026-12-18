@@ -91,6 +91,9 @@ local function resetShiftProgress()
   state.oreDelivered = 0
   state.diamondsFound = 0
   state.grossEarnings = 0
+  state.operatorXp = nil
+  state.lastOperatorXp = nil
+  state.partialXp = nil
   state.repairCosts = 0
   pickupPromptState = nil
 end
@@ -413,6 +416,8 @@ local function savePayload()
     oreDelivered = state.oreDelivered,
     diamondsFound = state.diamondsFound,
     grossEarnings = state.grossEarnings,
+    operatorXp = state.operatorXp,
+    partialXp = state.partialXp,
     repairCosts = state.repairCosts
   }
 end
@@ -488,6 +493,10 @@ local function loadSavedState()
   state.oreDelivered = tonumber(data.oreDelivered) or 0
   state.diamondsFound = tonumber(data.diamondsFound) or 0
   state.grossEarnings = tonumber(data.grossEarnings) or 0
+  state.operatorXp = tonumber(data.operatorXp) or 0
+  state.lastOperatorXp = nil
+  -- Older shifts only stored base pay. Never reconstruct or award past XP on load.
+  state.partialXp = (data.partialXp == true or (data.operatorXp == nil and state.deliveriesCompleted > 0)) or nil
   state.repairCosts = tonumber(data.repairCosts) or 0
   state.propIds = {}
   state.truckId = nil
@@ -684,6 +693,8 @@ local function showUi(mode, payload, refresh)
   if payload.diamondsFound == nil then payload.diamondsFound = state.diamondsFound end
   if payload.repairCosts == nil then payload.repairCosts = state.repairCosts end
   if payload.grossEarnings == nil then payload.grossEarnings = state.grossEarnings end
+  if payload.operatorXp == nil then payload.operatorXp = state.operatorXp end
+  if payload.partialXp == nil then payload.partialXp = state.partialXp end
   if payload.netEarnings == nil then payload.netEarnings = math.max(0, state.grossEarnings - state.repairCosts) end
   if refresh then
     statePush.refresh("MiningHaulUi", payload)
@@ -780,6 +791,7 @@ local function hudPayload(extra)
   payload.deliveredThisRun = state.deliveredThisRun
   payload.totalProps = #state.propIds
   payload.canEnd = state.active
+  payload.lastOperatorXp = state.lastOperatorXp
   local dropoffRatio = deliveredLoadRatio and deliveredLoadRatio() or 0
   payload.deliveredTons = deliveredTonsFromRatio and deliveredTonsFromRatio(dropoffRatio) or 0
   payload.canProcess = state.active
@@ -807,22 +819,26 @@ end
 local function payDelivery(amount)
   amount = math.floor(tonumber(amount) or 0)
   if amount <= 0 then return end
+  if not overhaul_career_career.isActive() then return amount, 0 end
   local skillRewards = require("overhaul/lib/jobs/skillRewards")
-  local operatorLevel = skillRewards.getSkillLevel("careerSkills-operator", {"careerSkills-operator", "operator"})
-  local baseAmount = amount
-  amount = math.floor(baseAmount * skillRewards.getOperatorMoneyBonusMultiplier(3, operatorLevel) + 0.5)
-  local operatorXp = math.max(1, math.floor(baseAmount / 10))
-  if overhaul_career_career.isActive() then
-    local accepted = overhaul_career_economy_payment.payout(require("overhaul/lib/finance/metadata").tagPayout({
-      amount = amount,
-      xp = {["careerSkills-operator"] = operatorXp},
-      label = "Mining Company ore delivery",
-      tags = {"gameplay", "miningHaul", "delivery"}
-    }, "activity:miningHaul", {vehicleId = state.inventoryId}))
-    if accepted == true then recordJob({detail = "Ore delivered", money = amount}) end
+  local key = "careerSkills-operator"
+  local operatorLevel = skillRewards.getSkillLevel(key, {key, "operator"})
+  local xp = {[key] = math.max(1, math.floor(amount / 10))}
+  local difficulty = overhaul_career_economy_difficultyMode
+  if difficulty and difficulty.scaleFlatRewards then
+    difficulty.scaleFlatRewards(xp, {includeMoney = false})
+    xp[key] = math.max(0, math.floor(xp[key] + 0.5))
   end
-  Engine.Audio.playOnce("AudioGui", "event:>UI>Career>Buy_01")
-  require("overhaul/lib/save/store").request("miningHaul:payDelivery")
+  local gross = math.floor(amount * skillRewards.getOperatorMoneyBonusMultiplier(3, operatorLevel) + 0.5)
+  local accepted = overhaul_career_economy_payment.payout(require("overhaul/lib/finance/metadata").tagPayout({
+    amount = gross,
+    xp = xp,
+    label = "Mining Company ore delivery",
+    tags = {"gameplay", "miningHaul", "delivery"}
+  }, "activity:miningHaul", {vehicleId = state.inventoryId}))
+  if accepted ~= true then return false end
+  recordJob({detail = "Ore delivered", money = gross})
+  return gross, xp[key]
 end
 
 local function registerLoaner(vehId)
@@ -1051,6 +1067,7 @@ function M.startShift(locationId)
     ui_message("Mining Company could not spawn the HT-55 loaner.", 5, "Mining Company")
     return false
   end
+  state.operatorXp = 0
   chooseNextPickup()
   state.phase = "toPickup"
   spawnPickupResources()
@@ -1067,6 +1084,8 @@ function M.endShift()
     diamondsFound = state.diamondsFound,
     repairCosts = state.repairCosts,
     grossEarnings = state.grossEarnings,
+    operatorXp = state.operatorXp,
+    partialXp = state.partialXp,
     netEarnings = math.max(0, state.grossEarnings - state.repairCosts)
   }
   clearPickupResources()
@@ -1165,7 +1184,7 @@ function M.showOffice()
   else
     showUi("intro", {
       title = "HT-55 Driver Program",
-      body = "The Mining Company is looking for temporary drivers to move ore from active excavation zones to the processing facility."
+      body = "Haul ore from the excavation zone to the processing facility. Process ore in the hopper to earn money and Operator XP."
     })
   end
 end
@@ -1190,19 +1209,28 @@ function M.processOre()
   if deliveredTons > 0 and math.random() < economy.diamondChance then
     diamond = true
     diamondBonus = economy.diamondBonus
-    state.diamondsFound = state.diamondsFound + 1
   end
-  local totalPay = pay + diamondBonus
+  local gross, xp = payDelivery(pay + diamondBonus)
+  if gross == false then
+    showUi("hud", hudPayload({ notice = "Payment failed. Try processing the ore again." }))
+    return false
+  end
+  if diamond then state.diamondsFound = state.diamondsFound + 1 end
   state.oreDelivered = state.oreDelivered + deliveredTons
   state.deliveriesCompleted = state.deliveriesCompleted + 1
-  state.grossEarnings = state.grossEarnings + totalPay
+  state.grossEarnings = state.grossEarnings + (gross or 0)
+  state.operatorXp = state.operatorXp + (xp or 0)
+  state.lastOperatorXp = xp
   clearPickupResources()
   chooseNextPickup()
   state.phase = "toPickup"
   state.deliveredThisRun = 0
   pickupPromptState = nil
   spawnPickupResources()
-  payDelivery(totalPay)
+  if gross then
+    Engine.Audio.playOnce("AudioGui", "event:>UI>Career>Buy_01")
+    require("overhaul/lib/save/store").request("miningHaul:payDelivery")
+  end
   setMarker(spotPos(currentPickupName()), false)
   local notice = tostring(deliveredTons) .. " tons processed"
   if diamond then notice = notice .. " + diamond bonus" end

@@ -176,6 +176,18 @@ function M.abandonBrokerContract(id)
   return true
 end
 
+-- Refill old board listings without a priced route. Accepted work and reservations keep their own copies.
+local function obsoleteCarHaul(contract)
+  if contract.kind ~= CAR_HAUL_KIND then return false end
+  if not contract.originPsPath or (tonumber(contract.routeDistance) or 0) < balance.minCarHaulDistance then return true end
+  local vehicles = contract.vehicles or {}
+  local first = vehicles[1]
+  for i = 2, #vehicles do
+    if vehicles[i].destFacId ~= first.destFacId or vehicles[i].destPsPath ~= first.destPsPath then return true end
+  end
+  return false
+end
+
 -- Restores the saved board and active contract, then reconciles them with what the current catalog allows.
 local function setup(savedState)
   state.contracts = {}
@@ -187,7 +199,7 @@ local function setup(savedState)
     state.lastGenAt = tonumber(savedState.lastGenAt) or 0
     if type(savedState.contracts) == "table" then
       for id, contract in pairs(savedState.contracts) do
-        if type(contract) == "table" then
+        if type(contract) == "table" and not obsoleteCarHaul(contract) then
           local copy = deepcopy(contract)
           copy.id = copy.id or id
           state.contracts[copy.id] = copy

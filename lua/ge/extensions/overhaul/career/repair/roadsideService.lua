@@ -399,6 +399,8 @@ local function performRepair()
       return true
     end)
     if not applied or not applied.ok then return false end
+    -- Respawn reconciliation uses the conditions stored on the owned parts.
+    overhaul_career_parts_partInventory.updatePartConditionsInInventory(inventoryId)
     return true
   end
 

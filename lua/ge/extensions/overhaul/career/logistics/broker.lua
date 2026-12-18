@@ -334,7 +334,7 @@ local function addOffer(id, kind, native, row)
   row.originPreview = facilityPreview(row.origin)
   row.destinationPreview = facilityPreview(row.destination)
   local origin, target = position(row.origin), position(row.destination)
-  row.haulDistance = row.haulDistance or (origin and target and (origin - target):length())
+  row.haulDistance = row.quotedHaulDistance or row.haulDistance or (origin and target and (origin - target):length())
   row.pay = tonumber(row.pay) or 0
   row.signature = table.concat({
     row.map,
@@ -661,8 +661,13 @@ local function clearRentalRecord(id)
   clearRentalRoute(id)
 end
 
+local fleets = require("overhaul/career/logistics/broker/rentalFleet")
+local function fleetConfig()
+  return jsonReadFile("/gameplay/overhaul/loaners/broker.json") or {}
+end
+
 local function rentalCatalog()
-  return (jsonReadFile("/gameplay/overhaul/loaners/broker.json") or {}).vehicles or {}
+  return fleets.catalog(fleetConfig())
 end
 
 local function vehicleConfigName(vehInfo)
@@ -962,21 +967,46 @@ function M.setOpenContext(facility, atDepot, tab, select)
   openContext = { facility = facility, depot = atDepot, tab = tab, select = select }
 end
 
+-- Inventory points to the original configuration even after a refit. Use a private
+-- profile for this snapshot so identical stock vehicles keep their cached capacity.
+local function installedProfile(offer, data)
+  local storage = data and data.vdata and data.vdata.cargoStorage
+  if not offer or type(storage) ~= "table" then return offer end
+  local profile = deepcopy(capabilities.getProfile(offer))
+  if not profile then return offer end
+  -- Pickup places each parcel in one container. Two smaller boxes cannot share it.
+  local slots = 0
+  for _, box in pairs(storage) do
+    for _, cargoType in ipairs(box.cargoTypes or {}) do
+      if cargoType == "parcel" then slots = math.max(slots, tonumber(box.capacity) or 0) end
+    end
+  end
+  profile.capacityByType.parcel = slots
+  profile.parcelSlots = slots
+  profile.hasCargoBoxes = slots > 0
+  return profile
+end
+
 local function fitCandidates(yieldWork)
   local candidates = {owned = {}, loaners = M.getLoanerCatalog(yieldWork) or {}}
   local inventory = overhaul_career_garage_inventory
   local current = getPlayerVehicle(0)
-  local currentId = current and current.getID and inventory.getInventoryIdFromVehicleId(current:getID())
+  local vehicleId = current and current.getID and current:getID()
+  local currentId = vehicleId and inventory.getInventoryIdFromVehicleId(vehicleId)
+  local data = vehicleId and core_vehicle_manager.getVehicleData(vehicleId)
   for id, vehicle in pairs(inventory.getVehicles() or {}) do
     local offer = capabilities.inventoryVehAsOffer(vehicle)
     if offer then
+      if id == currentId then
+        offer = installedProfile(offer, data)
+        candidates.current = offer
+      end
       candidates.owned[#candidates.owned + 1] = {id = id, offer = offer}
-      if id == currentId then candidates.current = offer end
     end
   end
-  if not candidates.current and current and current.getID then
-    local data = core_vehicle_manager.getVehicleData(current:getID())
-    if data then candidates.current = capabilities.inventoryVehAsOffer({model = current.JBeam, config = data.config}) end
+  if not candidates.current and data then
+    local offer = capabilities.inventoryVehAsOffer({model = current.JBeam, config = data.config})
+    candidates.current = installedProfile(offer, data)
   end
   return candidates
 end
@@ -1263,7 +1293,7 @@ function M.getReservedPickups()
   end
   for id, rental in pairs(state.rentals) do
     if rental.status == "reserved" then
-      for _, location in ipairs(M.getLoanerFacilities()) do
+      for _, location in ipairs(M.getRentalLocations(rental)) do
         local fac = gen().getFacilityById(location.id)
         local area = presence.area({origin = location.location}, fac,
           {"loanerNonTrailerSpots", "loanerTrailerSpots"})
@@ -1478,7 +1508,7 @@ function M.routePreview(id)
   local p1, d1 = routePolyline(me, a)
   local p2, d2 = routePolyline(a, b)
   return {
-    legs = { { kind = "approach", path = p1, distance = d1 }, { kind = "delivery", path = p2, distance = d2 } },
+    legs = { { kind = "approach", path = p1, distance = d1 }, { kind = "delivery", path = p2, distance = item.quotedHaulDistance or d2 } },
     points = { player = { me.x, me.y }, pickup = { a.x, a.y }, delivery = { b.x, b.y } },
   }
 end
@@ -1887,9 +1917,71 @@ local function longEnoughSpot(spots, item)
   end
 end
 
+-- Opt in per map. Resolve each yard once per snapshot, never cache across level changes.
+local function fleetRules(locations, config)
+  local stock
+  for _, location in ipairs(locations) do
+    local fac = gen().getFacilityById(location.id)
+    local org = fac and fac.associatedOrganization and overhaul_world_organizations.getOrganization(fac.associatedOrganization)
+    if (fac and fac.rentalEquipment) or (org and org.rentalEquipment) then
+      stock = stock or {}
+      stock[location.id] = fleets.resolve(config, fac, org)
+    end
+  end
+  return stock
+end
+
+local function stockedLocations(item, config, locations, stock)
+  local result = {}
+  local profile = capabilities.getProfile(item)
+  local id = item.catalogId or item.id
+  local default = not item.catalogId and item.status == "reserved"
+  local sized = item
+  for _, entry in ipairs(config.vehicles or {}) do
+    if entry.id == id then default, sized = true, entry; break end
+  end
+  if item.catalogId then
+    for _, entry in ipairs(config.optionalVehicles or {}) do
+      if entry.id == id then sized = entry; break end
+    end
+  end
+  for _, location in ipairs(locations) do
+    local allowed = stock[location.id]
+    if (allowed and allowed[id]) or (not allowed and default) then
+      local fac = gen().getFacilityById(location.id)
+      local spots = fac.loanerNonTrailerSpots
+      if profile and profile.isTrailer then spots = fac.loanerTrailerSpots end
+      if (location.isDepot and not allowed) or longEnoughSpot(spots, sized) then
+        result[#result + 1] = location
+      end
+    end
+  end
+  return result
+end
+
+-- Legacy maps keep the original pickup markers, depot exception and booking behavior.
+function M.getRentalLocations(item)
+  local locations, config = M.getLoanerFacilities(), fleetConfig()
+  local stock = fleetRules(locations, config)
+  if item.localStock and item.map ~= mapId() then return {}, true end
+  if stock then return stockedLocations(item, config, locations, stock), true end
+  if item.localStock then return {}, true end
+  return locations, false
+end
+
 -- Collection needs a bay the vehicle fits in; a return may use any compatible bay.
-local function rentalFacility(item, forReturn)
-  local locations = M.getLoanerFacilities()
+local function rentalFacility(item, forReturn, locations)
+  if not locations and item and not forReturn then
+    local scoped
+    locations, scoped = M.getRentalLocations(item)
+    if scoped then
+      for _, location in ipairs(locations) do
+        if location.atDepot then return gen().getFacilityById(location.id), location.location end
+      end
+      return
+    end
+  end
+  locations = locations or M.getLoanerFacilities()
   for _, location in ipairs(locations) do
     local fac = gen().getFacilityById(location.id)
     local profile = item and capabilities.getProfile(item)
@@ -1928,10 +2020,12 @@ end
 
 function M.getLoanerCatalog(yieldWork)
   local result = {}
-  local config = jsonReadFile("/gameplay/overhaul/loaners/broker.json") or {}
+  local config, locations = fleetConfig(), M.getLoanerFacilities()
+  local stock = fleetRules(locations, config)
   local day = math.floor(now() / 86400)
-  for _, item in ipairs(config.vehicles or {}) do
-    local info = core_vehicles.getConfig(item.model, item.config)
+  for _, item in ipairs(stock and fleets.catalog(config) or config.vehicles or {}) do
+    local areas = stock and stockedLocations(item, config, locations, stock) or locations
+    local info = (not stock or areas[1]) and core_vehicles.getConfig(item.model, item.config)
     if info and (item.basic or (day + (item.rotation or 0)) % 2 == 0) then
       local row = deepcopy(item)
       row.rate =
@@ -1941,10 +2035,16 @@ function M.getLoanerCatalog(yieldWork)
       row.kind = "loaner"
       access.apply(row, access.evaluate(loanerKind.requirements(brokerServices, item), branchInfo, text))
       row.access.fit = {profile = capabilities.getProfile(item)}
-      local fac = rentalFacility(item)
-      row.atPickup = fac ~= nil
-      row.facilityId = fac and fac.id
-      row.pickupAreas = M.getLoanerFacilities()
+      row.pickupAreas = areas
+      if stock then
+        row.localStock, row.atPickup = true, false
+        for _, area in ipairs(areas) do
+          if area.atDepot then row.atPickup, row.facilityId = true, area.id; break end
+        end
+      else
+        local fac = rentalFacility(item, false, areas)
+        row.atPickup, row.facilityId = fac ~= nil, fac and fac.id
+      end
       result[#result + 1] = row
     end
     if yieldWork then yieldWork() end
@@ -1963,7 +2063,11 @@ function M.reserveRental(id)
   for _, item in ipairs(M.getLoanerCatalog()) do
     if item.id == id then
       if not item.unlocked then return false, item.lockedReason end
-      fac = rentalFacility(item) or fac
+      if item.localStock then
+        fac = gen().getFacilityById(item.facilityId or item.pickupAreas[1].id)
+      else
+        fac = rentalFacility(item) or fac
+      end
       local rental = deepcopy(item)
       rental.access, rental.pickupAreas = nil, nil
       rental.id = nextId("rental")
@@ -1972,6 +2076,7 @@ function M.reserveRental(id)
       rental.map = mapId()
       rental.depotId = fac.id
       state.rentals[rental.id] = rental
+      if item.localStock then return true, "Equipment reserved. Collect at " .. text(fac.name) .. ".", rental.id end
       return true, "Equipment reserved. Collect it at a loaner facility.", rental.id
     end
   end
@@ -2001,6 +2106,10 @@ function M.getRentals()
     if r.status ~= "returned" then
       local row = deepcopy(r)
       row.vehicleSpawned = rentalVehicleSpawned(inventoryRental(id))
+      if row.status == "reserved" then
+        local areas, scoped = M.getRentalLocations(row)
+        if scoped then row.localStock, row.pickupAreas = true, areas end
+      end
       local fac = rentalFacility(row, row.status == "rented")
       row.atPickup, row.atDepot = fac ~= nil, fac ~= nil
       out[#out + 1] = row

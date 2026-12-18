@@ -2,7 +2,9 @@
 -- Read base targets, trailer adjustments, then the public pay projections.
 local M = {}
 
-M.referenceDistance = 4 * 1609.344
+local metersPerMile = 1609.344
+M.referenceDistance = 4 * metersPerMile
+M.minCarHaulDistance = metersPerMile
 M.basePayMultiplier = 1.5
 M.payRevision = 2
 
@@ -64,7 +66,12 @@ end
 
 function M.getTrailerPay(tag) return M.scaleBasePay(trailerPay[tag]) end
 function M.getVehiclePay(tag) return M.scaleBasePay(vehiclePay[tag]) end
-function M.getCarHaulPay() return M.scaleBasePay(1750) end
+
+-- Per car, before the Logistics bonus. Keep fractional miles until the final per-car rounding.
+function M.getCarHaulPay(distance)
+  local miles = distance / metersPerMile
+  return 625 + 500 * math.min(miles, 4) + 125 * math.max(0, miles - 4)
+end
 
 function M.getParcelTier(slots)
   slots = math.max(1, tonumber(slots) or 1)

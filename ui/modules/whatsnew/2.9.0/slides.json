@@ -1,0 +1,90 @@
+{
+  "label": "v2.9.0",
+  "continueLabel": "Continue",
+  "loadingLabel": "Loading career...",
+  "dontShowLabel": "Don't show again",
+  "slides": [
+    {
+      "kind": "intro",
+      "image": "west-coast-overlook.jpg",
+      "eyebrow": "What's New",
+      "title": "RLS Career Overhaul v2.9.0",
+      "subtitle": "BeamNG.drive 0.41 compatibility and career fixes",
+      "summary": "A compatibility patch for BeamNG.drive 0.41 with targeted fixes across hauling, rentals, mining and repairs.",
+      "contentsLabel": "In this patch"
+    },
+    {
+      "image": "rally-gravel.jpg",
+      "textSide": "top-left",
+      "kicker": "BeamNG.drive 0.41",
+      "title": "Ready for BeamNG 0.41",
+      "summary": "Career systems and version checks are updated for 0.41.",
+      "facts": [
+        "Updated tire friction curves to match BeamNG 0.41 physics",
+        "Fixed frameless dump trailers disabling on spawn in 0.41",
+        "Updated traffic parking budgets, seat occupants and bus walker faces"
+      ]
+    },
+    {
+      "image": "drag-oiler.jpg",
+      "textSide": "top-left",
+      "kicker": "Parts, drag & repairs",
+      "title": "Cleaner builds and repairs",
+      "summary": "Part shops, drag timing and roadside repairs stay consistent in 0.41.",
+      "facts": [
+        "Ported 0.41 part shop chain-slot fills and safer part condition checks",
+        "Routed 0.41 drag dial cache calls to the career dial book",
+        "Paid roadside repairs now persist after your vehicle respawns"
+      ]
+    },
+    {
+      "image": "pink-limo.jpg",
+      "textSide": "top-left",
+      "kicker": "Jobs, rentals & mining",
+      "title": "Cleaner hauls and rentals",
+      "summary": "Single-destination car hauls, yard rental fleets and mining XP.",
+      "facts": [
+        "Each car-haul load goes to one destination, quoted from the staging bay",
+        "Organizations and yards can define opt-in rental equipment fleets and dollies",
+        "Mining hauls now show Operator XP gains and apply difficulty scaling to shift pay"
+      ]
+    },
+    {
+      "kind": "list",
+      "image": "police-cruiser.jpg",
+      "title": "Fixes and smaller changes",
+      "columns": [
+        {
+          "heading": "BeamNG 0.41 port",
+          "items": [
+            "Supported game version check now requires 0.41",
+            "Switched to the stock 8-argument tire friction curve",
+            "Wired up 0.41 taxi hooks and career dial book routing",
+            "Fixed frameless dump trailers throwing errors on spawn",
+            "Pinned the 0.41 stock UI app list in content checks"
+          ]
+        },
+        {
+          "heading": "Jobs and rentals",
+          "items": [
+            "Car haul loads no longer split across dealers",
+            "No false loaner warnings after fitting cargo boxes",
+            "Rental broker checks bay fit and stock at pickup yards",
+            "Maps without custom fleet rules keep legacy rental catalogs",
+            "Mining shifts preserve Operator XP across saves and include pay bonuses"
+          ]
+        },
+        {
+          "heading": "World, traffic and saves",
+          "items": [
+            "Dino Cafe Garage windows stay clear after map travel",
+            "Roadside repairs stick after respawn, no double charges",
+            "Reads parked traffic budget from trafficParkingAmount",
+            "Empty seats stay hidden when traffic vehicles spawn",
+            "Records career enter and leave in the player action log"
+          ]
+        }
+      ]
+    }
+  ]
+}

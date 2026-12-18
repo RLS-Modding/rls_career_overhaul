@@ -657,6 +657,7 @@ local function newCareerActivation(context, session, settings, toggleCareerModul
       return
     end
 
+    if recordPlayerAction then recordPlayerAction("enter career mode") end -- stock 0.41 crash-log breadcrumb
     enterActivationLoading()
 
     log("I", "Loading career from " .. savePath .. "/career/" .. saveFile)
@@ -687,6 +688,7 @@ local function newTravelHooks(context, session, start, toggleCareerModules, acti
   -- Stops the career: its modules unload, its pending choices clear, and the HUD tasklist hides.
   local function deactivateCareer(saveCareer)
     if not session.active then return end
+    if recordPlayerAction then recordPlayerAction("leave career mode") end -- stock 0.41 crash-log breadcrumb
     -- Persistent vehicle services release Career effects before their ownership
     -- records and modules are retired, including a same-level return to freeroam.
     extensions.hook('onOverhaulBeforeCareerDeactivate')

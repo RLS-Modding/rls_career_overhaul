@@ -61,7 +61,7 @@ end
 
 function M.getBudget()
   local traffic = tonumber(settings.getValue('trafficAmount')) or 0
-  local parking = tonumber(settings.getValue('trafficParkedAmount')) or 0
+  local parking = tonumber(settings.getValue('trafficParkingAmount')) or 0
   if overhaul_shell_settings and overhaul_shell_settings.getSetting('noParkedMode') then parking = 0 end
   return math.max(0, math.floor(traffic + parking))
 end

@@ -12,5 +12,11 @@
     {"id":"box-truck","name":"Medium box truck","model":"md_series","config":"mediumboxtruck196979","market":"parcels","rotation":0,"reputationLvl":0,"bayLength":8.5},
     {"id":"large-dump","name":"Heavy dump truck","model":"us_semi","config":"mediumdumptruck159523","market":"bulk","rotation":1,"reputationLvl":0,"bayLength":11.5},
     {"id":"large-secure","name":"Large cash truck","model":"md_series","config":"large_money_transport_career","market":"specialty","rotation":0,"reputationLvl":0}
+  ],
+  "optionalVehicles": [
+    {"id":"converter-dolly","name":"Double-axle converter dolly","model":"dolly","config":"double","market":"trailers","basic":true,"reputationLvl":0,"bayLength":5,"connector":"pintle","unlockTag":"trailerDolly","unlockFlags":["logisticsTrailerDolly"]},
+    {"id":"short-van","name":"28 ft dry van","model":"dryvan","config":"28ft","market":"trailers","basic":true,"reputationLvl":0,"bayLength":9,"unlockFlags":["logisticsTrailerDryvan"]},
+    {"id":"short-flatbed","name":"28 ft flatbed","model":"flatbed","config":"28ft_double","market":"trailers","basic":true,"reputationLvl":0,"bayLength":9,"unlockFlags":["logisticsTrailerFlatbed"]},
+    {"id":"container-chassis","name":"20 ft container chassis","model":"containerTrailer","config":"20ft_2axle_transport","market":"trailers","basic":true,"reputationLvl":0,"bayLength":8,"unlockFlags":["logisticsTrailerContainer"]}
   ]
 }

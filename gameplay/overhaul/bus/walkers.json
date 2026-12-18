@@ -24,7 +24,8 @@
   "vehicle": {
     "_comment": "Vehicle backend: stock unicycle playerController walking speed 1.8 m/s, sprint 5.0 (unicycle.jbeam $moveSpeedNormal/$moveSpeedSprint). Re-aimed at most every steerIntervalS, only when the heading changes by headingDeg or the speed by speedStep.",
     "meshPart": "unicycle_character",
-    "faceSkins": ["unicycle_skin_eyes", "unicycle_skin_eyes_alt", "unicycle_skin_eyebrows", "unicycle_skin_glasses", "unicycle_skin_sunglasses", "unicycle_skin_smile"],
+    "faceSkins": [],
+    "_faceSkins": "Unicycle face parts to pick from. Empty: every face the game ships (jbeam/sections/occupantFaces).",
     "walkSpeed": 1.8, "sprintSpeed": 5.0, "steerIntervalS": 0.25, "lookAheadM": 0.8, "headingDeg": 8, "speedStep": 0.1,
     "catchUpGain": 1.0, "doorGapM": 0.45, "spawnSpacingM": 1.5, "spawnLiftM": 0.3
   }

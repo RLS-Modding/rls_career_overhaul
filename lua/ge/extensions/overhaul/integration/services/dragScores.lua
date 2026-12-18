@@ -18,6 +18,7 @@ require("overhaul/lib/save/store").registerKeys({
 local logTag = "drag_save_system"
 local dialTimes
 local profilePath
+local configHashCache = {}
 
 local function getDialData()
   if not dialTimes then
@@ -27,6 +28,12 @@ local function getDialData()
     if type(dialTimes) ~= "table" then dialTimes = {} end
   end
   return dialTimes
+end
+
+-- Stock 0.41 reads the dial book when the strip arms (gameplay/drag/core.lua setDragRaceData),
+-- not when the car crosses the finish line. Here the book is the profile's dragDialTimes.json.
+M.ensureDialCache = function()
+  return getDialData()
 end
 
 M.DEFAULT_TIMERS = {
@@ -714,11 +721,17 @@ M.generateHashFromFile = function(vehicleId)
   if not string.find(configFile, "^/") then
     configFile = "/" .. configFile
   end
+  -- Stock 0.41 hashes each vehicle's config file once per session.
+  local cacheKey = tostring(vehicleId) .. "\0" .. configFile
+  local cached = configHashCache[cacheKey]
+  if cached then return cached end
+  local hash = "vehicle_" .. tostring(vehicleId)
   if FS:fileExists(configFile) then
-    local hash = FS:hashFile(configFile)
-    if hash and hash ~= "" then return hash end
+    local fileHash = FS:hashFile(configFile)
+    if fileHash and fileHash ~= "" then hash = fileHash end
   end
-  return "vehicle_" .. tostring(vehicleId)
+  configHashCache[cacheKey] = hash
+  return hash
 end
 
 --- Returns current career save path, or empty string.
@@ -819,6 +832,17 @@ M.getHistory = function(id)
   end
 
   return { history = filteredHistory }
+end
+
+--- Returns up to `count` saved timeslips across all strips, newest first (stock 0.41).
+M.getRecentHistory = function(count)
+  local history = M.getHistory().history
+  table.sort(history, function(a, b)
+    return (a.stripInfo and a.stripInfo.timestamp or 0) > (b.stripInfo and b.stripInfo.timestamp or 0)
+  end)
+  local recent = {}
+  for i = 1, math.min(count or #history, #history) do recent[i] = history[i] end
+  return recent
 end
 
 --- Hook: saves dial file when save slot changes.

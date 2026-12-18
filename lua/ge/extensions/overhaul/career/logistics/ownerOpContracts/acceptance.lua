@@ -31,6 +31,8 @@ function part.new(inputs)
       stopCount = contract.stopCount or (contract.stops and #contract.stops) or nil,
     }
     if contract.kind == "finkHaul" then
+      payload.originPsPath = contract.originPsPath
+      payload.routeDistance = contract.routeDistance
       payload.detailSummary = contract.detailSummary
       payload.destinationCount = contract.destinationCount
       payload.destinations = contract.destinations
@@ -186,8 +188,8 @@ function part.new(inputs)
     state.active.offerSequence = (tonumber(state.active.offerSequence) or 0) + 1
     local offerId = string.format("carHaulOffer_%s_%s_%d", contract.id, veh.key, state.active.offerSequence)
     local gen = overhaul_career_logistics_generator
-    local routeDistance = 0
-    if gen then routeDistance = tonumber((gen.getDistanceBetweenFacilities(origin, dest))) or 0 end
+    local routeDistance = state.active.routeDistance
+    if not routeDistance and gen then routeDistance = tonumber((gen.getDistanceBetweenFacilities(origin, dest))) end
     local brand, name = offerDisplayNames(distributor, veh)
     local tpl = require("overhaul/lib/logistics/templates")
     tpl.loadVehicleFilters()
@@ -198,7 +200,7 @@ function part.new(inputs)
       data = {
         type = "vehicle",
         tag = filter and filter.unlockTag or "fleetVeh",
-        originalDistance = routeDistance,
+        originalDistance = routeDistance or 0,
         finkContractId = contract.id,
         finkVehicleKey = veh.key,
         logisticsBonusIncluded = veh.logisticsBonusIncluded == true,
@@ -319,6 +321,8 @@ function part.new(inputs)
       destinations = catalog.buildDestinationSummary(state.active.vehicles),
       vehicles = vehicles,
       originFacId = state.active.originFacId,
+      originPsPath = state.active.originPsPath,
+      routeDistance = state.active.routeDistance,
     }
   end
 
@@ -347,7 +351,7 @@ function part.new(inputs)
 
     local originFacId = contract.originFacId
     local distributor = catalog.facById(originFacId)
-    local yardPs = catalog.primaryPsPath(distributor)
+    local yardPs = contract.originPsPath or catalog.primaryPsPath(distributor)
       or (catalog.distributorStagingPads(distributor)[1] and catalog.distributorStagingPads(distributor)[1].path)
 
     state.active = {
@@ -357,6 +361,7 @@ function part.new(inputs)
       vehicles = vehicles,
       originFacId = originFacId,
       originPsPath = yardPs,
+      routeDistance = contract.routeDistance,
       phase = "planTrip",
       escrowedMoney = 0,
       escrowedRewards = {},

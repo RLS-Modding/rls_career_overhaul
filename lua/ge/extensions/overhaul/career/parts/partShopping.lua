@@ -829,11 +829,21 @@ local function partFitsSlotOrIsDeclaredDefault(parentJbeamData, slotName, partDa
   return false
 end
 
-local function getFittingPartFromInventory(parentPart, slotName, currentVehicleData)
+-- chainSlots maps containingSlot -> slotInfo for the parts that are being installed (stock 0.41).
+local function fitsSlotAboveInChain(partDescription, path, chainSlots)
+  for chainPath, slotInfo in pairs(chainSlots or {}) do
+    if path:sub(1, #chainPath) == chainPath and jbeamSlotSystem.partFitsSlot(partDescription, slotInfo) then return true end
+  end
+  return false
+end
+
+local function getFittingPartFromInventory(parentPart, slotName, currentVehicleData, chainSlots, usedPartIds)
+  usedPartIds = usedPartIds or {}
   for partId, inventoryPart in pairs(overhaul_career_parts_partInventory.getInventory()) do
     -- The cart lookup is a read-only scan of the cart; it runs last so installed parts and other
     -- models' spares (most of a large inventory) skip it.
     if not inventoryPart.enginePackageId and inventoryPart.location == 0 and inventoryPart.vehicleModel == parentPart.vehicleModel
+        and not usedPartIds[partId] -- not already used in another slot of this install
         and not catalog.getPartSlotFromPartIdInShoppingCart(partId) then
       local partDescription = jbeamIO.getPart(currentVehicleData.ioCtx, inventoryPart.name)
       if not partDescription then
@@ -846,7 +856,9 @@ local function getFittingPartFromInventory(parentPart, slotName, currentVehicleD
             "Skipping unavailable inventory part '%s' (model '%s', inventory ID '%s') while filling slot '%s'",
             tostring(inventoryPart.name), tostring(inventoryPart.vehicleModel), tostring(partId), tostring(slotName)))
         end
-      elseif jbeamSlotSystem.partFitsSlot(partDescription, parentPart.description.slotInfoUi[slotName]) then
+      elseif jbeamSlotSystem.partFitsSlot(partDescription, parentPart.description.slotInfoUi[slotName])
+          -- a part that also fits a slot above in the chain would stack parts of the same kind
+          and not fitsSlotAboveInChain(partDescription, parentPart.containingSlot, chainSlots) then
         local shopPart = deepcopy(inventoryPart)
         shopPart.containingSlot = parentPart.containingSlot .. slotName .. "/"
         shopPart.partPath = shopPart.containingSlot .. inventoryPart.name
@@ -862,7 +874,8 @@ local function getFittingPartFromInventory(parentPart, slotName, currentVehicleD
 end
 
 -- New parts bring default subparts unless a compatible installed part can be reused.
-local function getNeededAdditionalParts(parts, inventoryId)
+local function getNeededAdditionalParts(parts, inventoryId, chainSlots)
+  chainSlots = chainSlots or {}
   local vehId = overhaul_career_garage_inventory.getVehicleIdFromInventoryId(inventoryId)
   local vehicleObj = getObjectByID(vehId)
   local currentVehicleData = extensions.core_vehicle_manager.getVehicleData(getCurrentVehicleVehId())
@@ -889,6 +902,10 @@ local function getNeededAdditionalParts(parts, inventoryId)
   -- add the default part if the slot is empty and they have a default part
   local addedParts = false
   local resultParts = deepcopy(parts)
+  local usedPartIds = {}
+  for _, part in pairs(parts) do
+    if part.partId then usedPartIds[part.partId] = true end
+  end
   for _, part in pairs(parts) do
     if part.description.slotInfoUi then
       local parentJbeamData = jbeamIO.getPart(currentVehicleData.ioCtx, part.name)
@@ -897,7 +914,10 @@ local function getNeededAdditionalParts(parts, inventoryId)
         local installedPart = combinedSlotToPartMap[path]
         if not installedPart or not partFitsSlotOrIsDeclaredDefault(parentJbeamData, slotName, installedPart, installedPart.name, slotInfo) then -- found an empty slot
           -- look for a fitting part from the inventory
-          local fittingPart = getFittingPartFromInventory(part, slotName, currentVehicleData)
+          local fittingPart = getFittingPartFromInventory(part, slotName, currentVehicleData, chainSlots, usedPartIds)
+          if fittingPart then
+            usedPartIds[fittingPart.partId] = true
+          end
 
           if not fittingPart then
             local partNameToGenerate = getDefaultPartName(parentJbeamData, slotName)
@@ -915,6 +935,7 @@ local function getNeededAdditionalParts(parts, inventoryId)
 
           if fittingPart then
             resultParts[fittingPart.containingSlot] = fittingPart
+            chainSlots[fittingPart.containingSlot] = slotInfo
             addedParts = true
             if not slotInfo.coreSlot then
               fittingPart.sourcePart = true
@@ -1035,12 +1056,17 @@ local function updateInstalledParts(addedParts, removedParts)
   if addedParts then
     local firstPart = next(addedParts)
     if firstPart and not addedParts[firstPart].emptyPlaceholder then
+      local chainSlots = {}
+      local previewSlotData = catalog.getPreviewVehicleSlotData() or {}
+      for _, part in pairs(addedParts) do
+        chainSlots[part.containingSlot] = previewSlotData[part.containingSlot]
+      end
       local werePartsAdded
       local previousSignature
       local passCount = 0
       repeat
         passCount = passCount + 1
-        addedParts, werePartsAdded = getNeededAdditionalParts(addedParts, currentVehicleInventoryId)
+        addedParts, werePartsAdded = getNeededAdditionalParts(addedParts, currentVehicleInventoryId, chainSlots)
         for path, part in pairs(addedParts) do
           local node = getNodeFromSlotPath(previewVehicle.config.partsTree, part.containingSlot)
           if node then

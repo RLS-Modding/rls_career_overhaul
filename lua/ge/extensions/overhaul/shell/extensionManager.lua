@@ -11,7 +11,7 @@ local vehicleRoles = require("common/overhaul/vehicleRoles")
 
 -- Config ------------------------------------------------------------------------------------------
 
-local SUPPORTED_GAME_MINOR_VERSION = 40
+local SUPPORTED_GAME_MINOR_VERSION = 41
 -- Earlier versions wrote the tester action into the user folder.
 local LEGACY_TESTER_ACTIONS = "/lua/ge/extensions/core/input/actions/rls_tester_menu.json"
 local devKey = "dc124d6fb1a6261f"

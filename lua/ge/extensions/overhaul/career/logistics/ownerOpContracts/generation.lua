@@ -48,10 +48,31 @@ function part.new(inputs)
 
   -- Distributor vehicles and quotes ------------------------------------------------------------------
 
-  -- Count caps generated cars; the seed picks routes, and destinations follow the distributor's destinationFacilityIds allowlist.
-  local function buildDistributorVehicles(count, seed, distributor, dealers)
-    local vehicles = {}
+  -- If the facility graph returned a direct estimate, try the broker's point-to-point router.
+  -- The router also returns a two-point line when it cannot find a road, so require a waypoint.
+  local function brokerRoadDistance(gen, origin, dest)
+    if not gen.getLocationCoordinates then return end
+    local a, b = gen.getLocationCoordinates(origin), gen.getLocationCoordinates(dest)
+    if not a or not b then return end
+    local route = require("gameplay/route/route")()
+    route:setupPath(a, b)
+    for _, point in ipairs(route.path or {}) do
+      if point.wp then return route.path[1].distToTarget end
+    end
+  end
+
+  local function haulDistance(gen, origin, dealer, destPs)
+    if not destPs then return end
+    local dest = inputs.catalog.makeLoc(dealer.id, destPs)
+    local distance, reliable = gen.getDistanceBetweenFacilities(origin, dest)
+    if reliable == false then distance = brokerRoadDistance(gen, origin, dest) end
+    if distance and distance >= inputs.balance.minCarHaulDistance and distance < math.huge then return distance end
+  end
+
+  -- Try dealers in seeded order. A load keeps the same destination and drop-off through every vehicle roll.
+  local function buildDistributorVehicles(count, seed, distributor, dealers, originPs)
     local distributorFilters = inputs.catalog.getDistributorFilters(distributor)
+    if not distributorFilters[1] then return {} end
     local eligibleDealers = {}
     local configured = distributor.ownerOpCarHauling and distributor.ownerOpCarHauling.destinationFacilityIds
     local destinations = {}
@@ -63,30 +84,28 @@ function part.new(inputs)
         eligibleDealers[#eligibleDealers + 1] = dealer
       end
     end
-    if not distributorFilters[1] or not eligibleDealers[1] then return vehicles end
-    local tries = 0
-    local i = 0
-    while #vehicles < count and tries < count * 12 do
-      tries = tries + 1
-      local dealerIdx = ((seed + tries - 1) % #eligibleDealers) + 1
-      local dealer = eligibleDealers[dealerIdx]
+    local gen = overhaul_career_logistics_generator
+    local origin = inputs.catalog.makeLoc(distributor.id, originPs)
+    for offset = 0, #eligibleDealers - 1 do
+      local dealer = eligibleDealers[((seed + offset) % #eligibleDealers) + 1]
+      local destPs = inputs.catalog.dealerDropPsPath(dealer)
       local accepted = inputs.catalog.getDealerAcceptedFilters(dealer)
       local filters = inputs.catalog.intersectFilters(distributorFilters, accepted)
-      local gen=overhaul_career_logistics_generator
-      local salesDealerId=gen and gen.getVehicleSalesDealerId and gen.getVehicleSalesDealerId(dealer)
+      local salesDealerId = gen and gen.getVehicleSalesDealerId and gen.getVehicleSalesDealerId(dealer)
       if salesDealerId then
-        filters=distributorFilters
+        filters = distributorFilters
       elseif not filters[1] and not (distributor.ownerOpCarHauling and distributor.ownerOpCarHauling.vehicleFilters) then
         filters = accepted
       end
-      if filters[1] then
-        local filterId = filters[((seed + #vehicles + tries) % #filters) + 1]
-        local rolled = inputs.catalog.rollVehicleFromFilter(filterId,salesDealerId)
-        local destPs = inputs.catalog.dealerDropPsPath(dealer)
-        if rolled and destPs then
-          i = i + 1
+      local distance = filters[1] and haulDistance(gen, origin, dealer, destPs)
+      local vehicles, tries = {}, 0
+      while distance and tries < count * 12 do
+        tries = tries + 1
+        local filterId = filters[((seed + tries) % #filters) + 1]
+        local rolled = inputs.catalog.rollVehicleFromFilter(filterId, salesDealerId)
+        if rolled then
           table.insert(vehicles, {
-            key = string.format("%s|%s|%d", rolled.model, rolled.config, i),
+            key = string.format("%s|%s|%d", rolled.model, rolled.config, #vehicles + 1),
             model = rolled.model,
             config = rolled.config,
             label = rolled.label,
@@ -101,46 +120,25 @@ function part.new(inputs)
             destPsPath = destPs,
             status = "pending",
           })
+          if #vehicles == count then return vehicles, distance end
+        elseif #vehicles == 0 and tries >= #filters and offset + 1 < #eligibleDealers then
+          -- No stock for any filter here. Try the next dealer with an empty load.
+          break
         end
       end
     end
-    return vehicles
+    return {}
   end
 
-  local function estimateDistributorPay(vehicles, distributor)
-    local gen = overhaul_career_logistics_generator
-    local pads = inputs.catalog.distributorStagingPads(distributor)
-    local originPs = pads[1] and pads[1].path or inputs.catalog.primaryPsPath(distributor)
-    if not originPs then
-      local basePay = inputs.balance.getCarHaulPay()
-      local each = inputs.balance.applyLevelBonus(basePay, inputs.catalog.getDeliveryLevel())
-      for _, veh in ipairs(vehicles or {}) do
-        veh.basePay = basePay
-        veh.pay = each
-        veh.logisticsBonusIncluded = true
-      end
-      return each * #(vehicles or {})
-    end
-    local origin = inputs.catalog.makeLoc(distributor.id, originPs)
-    local total = 0
-    for _, veh in ipairs(vehicles or {}) do
-      local dest = inputs.catalog.makeLoc(veh.destFacId, veh.destPsPath)
-      local distance = 0
-      if gen and gen.getDistanceBetweenFacilities then
-        distance = tonumber((gen.getDistanceBetweenFacilities(origin, dest))) or 0
-      end
-      if distance <= 0 then distance = inputs.balance.referenceDistance end
-      local tpl = require("overhaul/lib/logistics/templates")
-      if tpl.loadVehicleFilters then tpl.loadVehicleFilters() end
-      local filter = tpl.getVehicleFilterById and tpl.getVehicleFilterById(veh.filterId)
-      local basePay = inputs.balance.getCarHaulPay()
-      local base = inputs.balance.vehiclePayAtDistance(basePay, filter, distance, 1000) or basePay
+  local function estimateDistributorPay(vehicles, distance, level)
+    local base = inputs.balance.getCarHaulPay(distance)
+    local each = inputs.balance.applyLevelBonus(base, level)
+    for _, veh in ipairs(vehicles) do
       veh.basePay = base
-      veh.pay = inputs.balance.applyLevelBonus(base, inputs.catalog.getDeliveryLevel())
+      veh.pay = each
       veh.logisticsBonusIncluded = true
-      total = total + veh.pay
     end
-    return total
+    return each * #vehicles
   end
 
   -- Board repricing ----------------------------------------------------------------------------------
@@ -168,29 +166,7 @@ function part.new(inputs)
         inputs.state.contracts[id] = nil
       elseif contract.quoteVersion ~= inputs.quoteVersion or contract.quoteLevel ~= level then
         if contract.kind == inputs.carHaulKind then
-          local canScaleOldQuote = contract.quoteVersion == 2
-          for _, veh in ipairs(contract.vehicles or {}) do
-            if type(veh.basePay) ~= "number" then
-              canScaleOldQuote = false
-              break
-            end
-          end
-          if canScaleOldQuote then
-            for _, veh in ipairs(contract.vehicles or {}) do
-              veh.basePay = inputs.balance.scaleBasePay(veh.basePay)
-            end
-          elseif contract.quoteVersion ~= inputs.quoteVersion then
-            estimateDistributorPay(contract.vehicles, inputs.catalog.facById(contract.originFacId))
-          end
-          local total = 0
-          for _, veh in ipairs(contract.vehicles or {}) do
-            local base = tonumber(veh.basePay) or tonumber(veh.pay) or inputs.balance.getCarHaulPay()
-            veh.basePay = base
-            veh.pay = inputs.balance.applyLevelBonus(base, level)
-            veh.logisticsBonusIncluded = true
-            total = total + veh.pay
-          end
-          contract.pay = total
+          contract.pay = estimateDistributorPay(contract.vehicles, contract.routeDistance, level)
         else
           if contract.quoteVersion == 2 and type(contract.basePay) == "number" then
             contract.basePay = inputs.balance.scaleBasePay(contract.basePay)
@@ -225,37 +201,37 @@ function part.new(inputs)
       end
     end
     for di, distributor in ipairs(distributors) do
-      if dealers[1] and not available[distributor.id] and inputs.catalog.distributorStagingPads(distributor)[1] then
+      local pad = dealers[1] and not available[distributor.id] and inputs.catalog.distributorStagingPads(distributor)[1]
+      if pad then
         local contractCount = 1 + ((now + di) % 2)
         local configured = distributor.ownerOpCarHauling and distributor.ownerOpCarHauling.contractMultiplier
         local multiplier = math.max(1, math.min(2, math.floor(tonumber(configured) or 1)))
         contractCount = contractCount * multiplier
         for ci = 1, contractCount do
           local qty = math.min(inputs.maxContractCars, 4 + ((now + ci * 3 + di) % 7))
-          local vehicles = buildDistributorVehicles(qty, now + ci * 17 + di * 31, distributor, dealers)
+          local vehicles, distance = buildDistributorVehicles(qty, now + ci * 17 + di * 31, distributor, dealers, pad.path)
           if vehicles[1] then
             local destinations = inputs.catalog.buildDestinationSummary(vehicles)
-            local pay = estimateDistributorPay(vehicles, distributor)
+            local pay = estimateDistributorPay(vehicles, distance, inputs.catalog.getDeliveryLevel())
             local id = string.format("carhaul_%s_%d_%d", distributor.id, ci, now)
-            local destNames = {}
-            for _, dest in ipairs(destinations) do
-              table.insert(destNames, string.format("%s (%d)", dest.name, dest.count))
-            end
+            local dealerName = destinations[1].name
             inputs.state.contracts[id] = {
               id = id,
               kind = inputs.carHaulKind,
               title = tostring(distributor.name or distributor.id),
               summary = string.format(
-                "Haul %d cars to %d destinations. Stage cars per trip at the yard; rent equipment if needed.",
+                "Haul %d cars to %s. Stage cars per trip at the yard; rent equipment if needed.",
                 #vehicles,
-                #destinations
+                dealerName
               ),
-              detailSummary = table.concat(destNames, " · "),
+              detailSummary = string.format("%s (%d)", dealerName, #vehicles),
               pay = pay,
               qty = #vehicles,
               destinationCount = #destinations,
               destinations = destinations,
               originFacId = distributor.id,
+              originPsPath = pad.path,
+              routeDistance = distance,
               vehicles = vehicles,
               quoteVersion = inputs.quoteVersion,
               quoteLevel = inputs.catalog.getDeliveryLevel(),
