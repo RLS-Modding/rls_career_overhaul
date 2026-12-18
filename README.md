@@ -2,11 +2,11 @@
 
 Build a career around the way you like to drive. Race, deliver cargo, run businesses, work shifts, buy and build cars, or take a different route through police work and off-road events.
 
-**v2.8.1 Public Release · BeamNG.drive 0.40.5**
+**v2.9.0 Public Release · BeamNG.drive 0.41**
 
-[Download v2.8.1](https://github.com/RLS-Modding/rls_career_overhaul/releases/latest) · [Getting started](https://github.com/RLS-Modding/rls_career_overhaul/wiki/Installation) · [Wiki](https://github.com/RLS-Modding/rls_career_overhaul/wiki) · [Report a bug](https://github.com/RLS-Modding/rls_career_overhaul/issues)
+[Download v2.9.0](https://github.com/RLS-Modding/rls_career_overhaul/releases/latest) · [Getting started](https://github.com/RLS-Modding/rls_career_overhaul/wiki/Installation) · [Wiki](https://github.com/RLS-Modding/rls_career_overhaul/wiki) · [Report a bug](https://github.com/RLS-Modding/rls_career_overhaul/issues)
 
-![Drag launch at the strip](ui/modules/whatsnew/2.8.1/drag-launch.jpg)
+![West Coast overlook](ui/modules/whatsnew/2.9.0/west-coast-overlook.jpg)
 
 ## Your career
 
@@ -22,23 +22,20 @@ Overhaul has its own career mode, saves and RLS West Coast map. Start a new care
 
 Available jobs, facilities and events depend on your map, equipment and career progress.
 
-## What's new in v2.8.1
+## What's new in v2.9.0
 
-- **Motorsport Events:** sanctioned drag weekends with staging, qualifying, eliminations and spectator betting across 19 classes and four leagues.
-- **No Prep Knights:** street racing for cash or pink slips, with title defenses, win-backs and the new Belasco Sewer venue.
-- **Fuel & Ignition:** tune fuel maps, mixture, spark and boost. Rich or late-spark tunes now light up the exhaust with afterfire, and over-fuelled diesels roll coal under load.
-- **Fuel grades:** pick Regular, Premium, E85, M100 or Nitro 90 and fill two tanks separately.
-- **Builds and work:** drag tires and injection hardware, Racing Team dyno and Pit Fuel, portable builds, and smoother Job Broker routes.
-- **West Coast and phone:** the new Drift Playground course, Notification Center and smoother weather and daylight.
-- Plus a large round of fixes for saves, insurance, deliveries, garages and menus.
+- **BeamNG.drive 0.41:** career systems, hooks and the supported game version check are updated for 0.41, with tire friction curves matching 0.41 physics.
+- **Parts, drag and repairs:** ported 0.41 part shop chain-slot fills and safer part condition checks, routed 0.41 drag dial cache calls to the career dial book, and paid roadside repairs now persist after your vehicle respawns.
+- **Jobs, rentals and mining:** each car-haul load goes to one destination, organizations and yards can define opt-in rental equipment fleets and dollies, and mining hauls show Operator XP gains.
+- Plus fixes for frameless dump trailers in 0.41, broker loaner warnings, traffic and Dino Cafe Garage windows.
 
-[Read the full changelog](https://github.com/RLS-Modding/rls_career_overhaul/releases/tag/v2.8.1).
+[Read the full changelog](https://github.com/RLS-Modding/rls_career_overhaul/releases/tag/v2.9.0).
 
-![No Prep Knights street racing](ui/modules/whatsnew/2.8.1/no-prep.jpg)
+![Rally car on gravel](ui/modules/whatsnew/2.9.0/rally-gravel.jpg)
 
 ## Install
 
-1. Download **`rls_career_overhaul_v2.8.1.zip`** from the [release Assets](https://github.com/RLS-Modding/rls_career_overhaul/releases/latest).
+1. Download **`rls_career_overhaul_v2.9.0.zip`** from the [release Assets](https://github.com/RLS-Modding/rls_career_overhaul/releases/latest).
 2. In the BeamNG launcher, open **Manage User Folder → Open in Explorer**. Use the user folder for the profile you actually play.
 3. Put the ZIP in its `mods` folder. Leave it zipped.
 4. Remove or disable older Overhaul copies, including unpacked copies. Enable the new version in the Mod Manager and restart the game after changing versions.

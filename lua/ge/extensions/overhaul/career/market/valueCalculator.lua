@@ -1256,7 +1256,8 @@ local function getRepairDetails(invVehInfo)
 end
 
 local function getNumberOfBrokenParts(partConditions)
-  if not partConditions then return 0 end
+  -- the vehicle returns false while its part conditions are not initialized (stock 0.41)
+  if type(partConditions) ~= "table" then return 0 end
   local counter = 0
   for _, info in pairs(partConditions) do
     if info.integrityValue and info.integrityValue == 0 then

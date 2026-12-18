@@ -115,28 +115,24 @@ local function activeTirePartForWheel(wheelName, wheelPartPath)
   return bestPath, bestName
 end
 
--- Scale both thermal friction coefficients to preserve the curve shape.
+local function wheelNumber(value, default)
+  return type(value) == "number" and value or default
+end
+
+-- The wheel's own friction curve, read the way stock lua/vehicle/jbeam/stage2.lua does.
+-- Grip scales all three coefficients so the curve keeps its shape.
 local function thermalBaseline(index)
   local cfg = wheelConfig(index)
-  local baseline = {
-    peakTemp = 350,
-    riseRange = 1e7,
-    fallRange = 1e7,
-    riseShape = 0,
-    fallShape = 0,
-    baseCoef = 1,
-    peakCoef = 1,
+  return {
+    lowTemp = wheelNumber(cfg.frictionLowTemp, -300),
+    highTemp = wheelNumber(cfg.frictionHighTemp, 1e7),
+    lowSlope = wheelNumber(cfg.frictionLowSlope, 1e-10),
+    highSlope = wheelNumber(cfg.frictionHighSlope, 1e-10),
+    slopeSmoothCoef = wheelNumber(cfg.frictionSlopeSmoothCoef, 10),
+    coefLow = wheelNumber(cfg.frictionCoefLow, 1),
+    coefMiddle = wheelNumber(cfg.frictionCoefMiddle, 1),
+    coefHigh = wheelNumber(cfg.frictionCoefHigh, 1),
   }
-  if cfg.enableThermalFriction == true then
-    baseline.peakTemp = tonumber(cfg.thermalFrictionPeakTemp) or baseline.peakTemp
-    baseline.riseRange = tonumber(cfg.thermalFrictionRiseRange) or baseline.riseRange
-    baseline.fallRange = tonumber(cfg.thermalFrictionFallRange) or baseline.fallRange
-    baseline.riseShape = tonumber(cfg.thermalFrictionRiseShape) or baseline.riseShape
-    baseline.fallShape = tonumber(cfg.thermalFrictionFallShape) or baseline.fallShape
-    baseline.baseCoef = 0
-    baseline.peakCoef = 1
-  end
-  return baseline
 end
 
 local GRIP_EPSILON = 1e-4
@@ -150,14 +146,14 @@ local function setWheelGrip(index, multiplier, force)
   if not wheel then return end
   local baseline = cached and cached.baseline or thermalBaseline(index)
   wheel:setFrictionThermalSensitivity(
-    baseline.peakTemp,
-    baseline.riseRange,
-    baseline.fallRange,
-    baseline.riseShape,
-    baseline.fallShape,
-    baseline.baseCoef * multiplier,
-    baseline.peakCoef * multiplier,
-    1
+    baseline.lowTemp,
+    baseline.highTemp,
+    baseline.lowSlope,
+    baseline.highSlope,
+    baseline.slopeSmoothCoef,
+    baseline.coefLow * multiplier,
+    baseline.coefMiddle * multiplier,
+    baseline.coefHigh * multiplier
   )
   if cached then cached.appliedGrip = multiplier end
 end

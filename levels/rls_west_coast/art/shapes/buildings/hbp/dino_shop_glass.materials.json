@@ -1,0 +1,48 @@
+{
+  "rls_wc_dino_shop_glass": {
+    "name": "rls_wc_dino_shop_glass",
+    "mapTo": "rls_wc_dino_shop_glass",
+    "class": "Material",
+    "persistentId": "e8a8ef02-77f1-5fb0-a025-9c79c7f9cfe0",
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.894117713,
+          0.960784376,
+          0.996078491,
+          0.437999994
+        ],
+        "baseColorMap": "/assets/materials/tileable/glass/bld_glass_transparent/italy_bld_glass_d.dds",
+        "detailBaseColorMapStrength": 0.800000012,
+        "detailMap": "/assets/materials/breakup/t_detail_concrete_02/t_detail_concrete_02_detail_b.data.png",
+        "detailNormalMapStrength": 0.5,
+        "detailScale": [
+          8,
+          8
+        ],
+        "metallicFactor": 0.800000012,
+        "opacityFactor": 0.600000024,
+        "roughnessFactor": 0.690170288,
+        "roughnessMap": "/assets/materials/tileable/glass/t_italy_bld_glass_transparent/t_italy_bld_glass_transparent_r.data.png",
+        "specular": [
+          0.996078014,
+          0.996078014,
+          0.996078014,
+          1
+        ]
+      },
+      {},
+      {},
+      {}
+    ],
+    "alphaRef": 0,
+    "annotation": "BUILDINGS",
+    "dynamicCubemap": true,
+    "groundType": "METAL",
+    "specularStrength0": "0.490196",
+    "translucent": true,
+    "translucentBlendOp": "PreMulAlpha",
+    "translucentRecvShadows": true,
+    "version": 1.5
+  }
+}

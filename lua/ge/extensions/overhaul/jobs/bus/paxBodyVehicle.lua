@@ -61,8 +61,21 @@ return function(config, upDirection, token)
     bodyBackend.destroy(doomed)
   end
 
+  -- An empty faceSkins list uses every unicycle face the game ships, as stock 0.41 does
+  -- (gameplay/walk.lua picks from jbeam/sections/occupantFaces).
+  local stockFaces
   local function faceSkin(rng)
     local faces = vehicleTuning.faceSkins or {}
+    if #faces == 0 then
+      if not stockFaces then
+        stockFaces = {}
+        local ok, occupantFaces = pcall(require, 'jbeam/sections/occupantFaces')
+        if ok and type(occupantFaces) == 'table' and occupantFaces.getFaceOptions then
+          for _, option in ipairs(occupantFaces.getFaceOptions()) do stockFaces[#stockFaces + 1] = option.value end
+        end
+      end
+      faces = stockFaces
+    end
     if #faces == 0 or not rng then return nil end
     return faces[rng.int(1, #faces)]
   end

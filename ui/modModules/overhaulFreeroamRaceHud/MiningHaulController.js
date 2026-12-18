@@ -53,7 +53,8 @@ angular.module('beamng.stuff')
   function hudLayout() {
     layout.width = Math.min(340, window.innerWidth - 32)
     layout.x = 16
-    layout.y = Math.max(74, Math.min(118, window.innerHeight - 220))
+    // Leave room for a wrapped XP receipt and two rows of actions on short screens.
+    layout.y = Math.max(8, Math.min(118, window.innerHeight - 560))
   }
 
   function clampLayout() {
@@ -69,7 +70,7 @@ angular.module('beamng.stuff')
 
   $scope.cardStyle = function() {
     if (layout.x == null || layout.y == null) centerLayout()
-    return { left: layout.x + 'px', top: layout.y + 'px', width: layout.width + 'px' }
+    return { left: layout.x + 'px', top: layout.y + 'px', width: layout.width + 'px', maxHeight: 'calc(100% - ' + (layout.y + 8) + 'px)' }
   }
 
   const { onMouseMove, onMouseUp, dispose: disposeDrag } = createDraggableCard($scope, layout, clampLayout, safeApply, { onRelease: saveLayout })

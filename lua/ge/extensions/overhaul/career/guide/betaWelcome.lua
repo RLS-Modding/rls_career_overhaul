@@ -7,8 +7,8 @@ M.dependencies = {'overhaul_career_career'}
 -- A new id shows the splash again for everyone; a hotfix keeps the old id to stay silent.
 local currentCycle = {
   enabled = true,
-  id = "2.8.1",
-  folder = "2.8.1",
+  id = "2.9.0",
+  folder = "2.9.0",
 }
 
 local CONTENT_ROOT = "/ui/modules/whatsnew/"

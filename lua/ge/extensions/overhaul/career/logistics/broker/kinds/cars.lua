@@ -9,16 +9,16 @@ function M.collectBoard(brokerContext)
     if contract.kind == M.nativeKind and not brokerContext.booked(KIND, contract.id) then
       local native = brokerContext.ownerOp().getBrokerOffer(contract.id)
       if native then
-        local fac = brokerContext.gen().getFacilityById(contract.originFacId)
-        local ps = fac and (fac.pickUpSpots[1] or fac.inspectSpots[1])
+        local pickup = native.originPsPath
         local first = native.vehicles and native.vehicles[1]
         local dest = first and { type = "facilityParkingspot", facId = first.destFacId, psPath = first.destPsPath }
         local unlocked = brokerContext.flagRequirement("logisticsCarHauling").unlocked
-        brokerContext.cachedOffer(KIND .. ":" .. contract.id, KIND, native, {unlocked, contract, native.vehicles, ps and ps:getPath()}, function() return {
+        brokerContext.cachedOffer(KIND .. ":" .. contract.id, KIND, native, {unlocked, contract, native.vehicles, pickup, native.routeDistance}, function() return {
           nativeId = contract.id,
           market = "cars",
           title = contract.title,
-          origin = { type = "facilityParkingspot", facId = contract.originFacId, psPath = ps and ps:getPath() },
+          origin = { type = "facilityParkingspot", facId = contract.originFacId, psPath = pickup },
+          quotedHaulDistance = native.routeDistance,
           destination = dest,
           pay = contract.pay,
           quantity = #(native.vehicles or {}),

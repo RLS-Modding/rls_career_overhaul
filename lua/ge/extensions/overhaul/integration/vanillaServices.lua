@@ -108,7 +108,8 @@ local function createLevelPatches()
     "addNewPlayerScore", "resetPlayerTrailScores", "getPlayerTrailStats"
   }))
   listen("gameplay_drag_saveSystem", routes("overhaul_integration_services_dragScores", {
-    "saveDialTimes", "getDialTimes", "getHistory", "getCurrentSavePath", "saveDialFile"
+    "saveDialTimes", "getDialTimes", "getHistory", "getCurrentSavePath", "saveDialFile",
+    "ensureDialCache", "getRecentHistory"
   }))
   listen("gameplay_drag_core", {
     getCurrentSavePath = function() return overhaul_integration_services_dragScores.getCurrentSavePath() end,

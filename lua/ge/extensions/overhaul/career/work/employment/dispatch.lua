@@ -382,7 +382,7 @@ function M.pickTrailerOffer(employment, facId)
   return firstOffer()
 end
 
-function M.collectReadyVehicleOffers(employment, facId, minCount)
+function M.collectReadyVehicleOffers(employment, facId, minCount, selectGroup)
   local mgr = employment.services.vehicleOffers()
   if not (mgr and mgr.getAllOfferAtFacilityUnexpired) then return {} end
   local deliveryGenerator = employment.services.generator()
@@ -414,53 +414,47 @@ function M.collectReadyVehicleOffers(employment, facId, minCount)
     end
   end
   scan()
-  if minCount and #ready < minCount and deliveryGenerator then
+  local selected = selectGroup and selectGroup(ready) or ready
+  if minCount and #selected < minCount and deliveryGenerator then
     local facility = deliveryGenerator.getFacilityById(facId)
     local prev = #ready
     for _ = 1, 8 do
-      if #ready >= minCount then break end
+      if #selected >= minCount then break end
       for _, generator in ipairs((facility and facility.logisticGenerators) or {}) do
         if generator.type == "vehOfferProvider" then
           deliveryGenerator.triggerGenerator(facility, generator)
         end
       end
       scan()
+      selected = selectGroup and selectGroup(ready) or ready
       if #ready <= prev then break end
       prev = #ready
     end
   end
-  return ready
+  return selected
+end
+
+-- Refill until one drop-off has enough distinct cars, even when the yard has enough cars in total.
+local function largestDistributorGroup(offers)
+  local groups, seen, largest = {}, {}, {}
+  for _, offer in ipairs(offers) do
+    local destination = offer.destination or (offer.locations and offer.locations[2])
+    if offer.id and not seen[offer.id] and destination and (destination.facId or destination.psPath) then
+      seen[offer.id] = true
+      local key = tostring(destination.facId) .. "|" .. tostring(destination.psPath)
+      groups[key] = groups[key] or {}
+      table.insert(groups[key], offer)
+      if #groups[key] > #largest then largest = groups[key] end
+    end
+  end
+  return largest
 end
 
 function M.pickDistributorVehicleOffers(employment, facId, count)
   count = count or employment.distributorCount
-  local offers = M.collectReadyVehicleOffers(employment, facId, count)
-  if not offers[1] then return {} end
-  local groupsByDestination = {}
-  local largest = nil
-  for _, offer in ipairs(offers) do
-    local destination = offer.destination or (offer.locations and offer.locations[2])
-    local key = destination and tostring(destination.facId or destination.psPath or offer.id) or tostring(offer.id)
-    groupsByDestination[key] = groupsByDestination[key] or {}
-    table.insert(groupsByDestination[key], offer)
-    if not largest or #groupsByDestination[key] > #largest then
-      largest = groupsByDestination[key]
-    end
-  end
-  local picked = {}
-  local used = {}
-  local function takeFrom(group)
-    for _, offer in ipairs(group or {}) do
-      if #picked >= count then return end
-      if offer and offer.id and not used[offer.id] then
-        used[offer.id] = true
-        table.insert(picked, offer)
-      end
-    end
-  end
-  takeFrom(largest)
-  takeFrom(offers)
+  local picked = M.collectReadyVehicleOffers(employment, facId, count, largestDistributorGroup)
   if #picked < count then return {} end
+  while #picked > count do table.remove(picked) end
   local deliveryGenerator = employment.services.generator()
   local facility = deliveryGenerator and deliveryGenerator.getFacilityById(facId)
   employment.parts.dropOff.stageDistributorHaulOffers(facility, picked)

@@ -356,11 +356,15 @@ function M.getVehicleOfferReward(filter, distance, offerType, orgId, economyMult
     or filter.filterName == "New Vehicle (Distributor)")
   if isDistributorCar then deliveryBaseXP = tonumber(rules.carHaulBaseXP) or 1087 end
   local baseXP = deliveryBaseXP + xpDistanceTerm
-  local target = isDistributorCar and balance.getCarHaulPay()
-    or (offerType == "trailer" and balance.getTrailerPay(filter and filter.unlockTag)
-      or balance.getVehiclePay(filter and filter.unlockTag))
-  local money = balance.vehiclePayAtDistance(target, filter, distance, rules.moneyDistanceDivisor)
-    or applyMoneyRounding(((filter.baseReward or 0) + moneyDistanceTerm) * trailerMoneyMultiplier)
+  local money
+  if isDistributorCar then
+    money = applyMoneyRounding(balance.getCarHaulPay(distance))
+  else
+    local target = offerType == "trailer" and balance.getTrailerPay(filter and filter.unlockTag)
+      or balance.getVehiclePay(filter and filter.unlockTag)
+    money = balance.vehiclePayAtDistance(target, filter, distance, rules.moneyDistanceDivisor)
+      or applyMoneyRounding(((filter.baseReward or 0) + moneyDistanceTerm) * trailerMoneyMultiplier)
+  end
   local rewards = {
     money = money,
     ["logistics-delivery"] = balance.roundXP(baseXP * getProgressionMultiplier()),

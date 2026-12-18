@@ -374,6 +374,7 @@ local function onVehicleSwitched(oldId, newId)
   if not isOverhaulActive() then return end
   -- player entered one of the pickup taxis: it becomes the active ride; dismiss all the others
   if player.pickupTaxis[newId] then
+    extensions.hook("onTaxiRideStarted", player.pickupTaxis[newId].called == true)
     player.pickupTaxis[newId] = nil
     taxiCore.dismissAllPickupTaxis(newId)
     player.currentTaxiId = newId
