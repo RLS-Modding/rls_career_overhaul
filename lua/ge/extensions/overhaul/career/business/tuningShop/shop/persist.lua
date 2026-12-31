@@ -618,18 +618,13 @@ function installer.new(inputs)
 
   -- A business set up earlier this session only needs its map info cache rebuilt if it is missing.
   local function reuseInitializedBusiness(businessId)
-    log("I", "initializeBusinessData: already initialized, loading cache")
-    if shop.cachedBusinessMapInfo[businessId] then
-      log("I", "initializeBusinessData: cache already exists, mapId=" .. tostring(shop.cachedBusinessMapInfo[businessId].mapId))
-      return
-    end
+    if shop.cachedBusinessMapInfo[businessId] then return end
 
     local existingInfo = loadBusinessInfo(businessId)
     if not existingInfo then
       log("W", "initializeBusinessData: existingInfo is nil")
       return
     end
-    log("I", "initializeBusinessData: loaded existing info, mapId=" .. tostring(existingInfo.mapId))
     shop.cachedBusinessMapInfo[businessId] = {
       mapId = existingInfo.mapId,
       races = existingInfo.races,
@@ -653,7 +648,6 @@ function installer.new(inputs)
       races = info.races,
       raceData = info.raceData
     }
-    log("I", "initializeBusinessData: cached mapInfo, mapId=" .. tostring(info.mapId))
 
     shop.initializedBusinesses[businessId] = true
     shop.soldResetBusinesses[businessId] = nil
@@ -666,8 +660,6 @@ function installer.new(inputs)
       return
     end
 
-    log("I", "initializeBusinessData: called for businessId=" .. tostring(businessId))
-
     if shop.initializedBusinesses[businessId] then
       reuseInitializedBusiness(businessId)
       return
@@ -675,20 +667,12 @@ function installer.new(inputs)
 
     local soldReset = shop.soldResetBusinesses[businessId] == true
     local info = (not soldReset and loadBusinessInfo(businessId)) or {}
-    log("I", "initializeBusinessData: loaded info, mapId=" .. tostring(info.mapId) .. ", xp=" .. tostring(info.xp))
 
     local currentMap = getCurrentLevelIdentifier()
-    log("I", "initializeBusinessData: currentMap=" .. tostring(currentMap))
-
     local facility = overhaul_world_facilities.getFacility("tuningShop", businessId)
-    log("I", "initializeBusinessData: facility=" .. tostring(facility ~= nil) .. ", facility.races=" .. tostring(facility and facility.races))
 
-    local needsSave = restoreLegacyInfoFiles(businessId, soldReset, info)
-    needsSave = restoreFacilityRaceInfo(info, currentMap, facility) or needsSave
-    if needsSave then
-      log("I", "initializeBusinessData: info migrated in memory, mapId=" .. tostring(info.mapId))
-    end
-
+    restoreLegacyInfoFiles(businessId, soldReset, info)
+    restoreFacilityRaceInfo(info, currentMap, facility)
     publishBusinessInfo(businessId, info)
   end
 
