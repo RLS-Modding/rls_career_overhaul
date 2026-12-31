@@ -1,5 +1,6 @@
 -- Paid mechanical conditions survive replacements; only installed instances receive their own conditions.
 -- Read live capture, candidate projection, native initialization, then the returned API.
+local preserveRlsFuelEngineStates = require('overhaul/lib/vehicles/fuelConditions')
 local installer = {}
 
 function installer.new(inputs)
@@ -29,12 +30,17 @@ function installer.new(inputs)
       if not res or type(res.result) ~= 'table' then onDone(false); return end
       if overhaul_career_market_valueCalculator.getNumberOfBrokenParts(res.result) > 0 then onDone(false); return end
       -- The bound car can have newer wear than its last inventory save.
-      session.initial.partConditions = deepcopy(res.result)
-      session.preview.partConditions = deepcopy(res.result)
+      local conditions = deepcopy(res.result)
+      local previous = session.initial.partConditions
+      if type(previous) ~= 'table' and vehicle then previous = vehicle.partConditions end
+      if type(previous) ~= 'table' and inventoryRecord then previous = inventoryRecord.partConditions end
+      conditions = preserveRlsFuelEngineStates(previous, conditions)
+      session.initial.partConditions = deepcopy(conditions)
+      session.preview.partConditions = deepcopy(conditions)
       session.conditionsCaptured = true
       -- This is observed paid wear, so saving during a preview must not retain an older healthy record.
-      if vehicle then vehicle.partConditions = deepcopy(res.result) end
-      inventoryRecord.partConditions = deepcopy(res.result)
+      if vehicle then vehicle.partConditions = deepcopy(conditions) end
+      inventoryRecord.partConditions = deepcopy(conditions)
       inventoryOwner.setVehicleDirty(session.inventoryId)
       onDone(true)
     end, 'getPartConditions')

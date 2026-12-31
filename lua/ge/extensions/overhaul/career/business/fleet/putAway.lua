@@ -1,6 +1,7 @@
 -- Business fleet purchase delivery, stats capture, put-away and emergency respawn.
 -- Read owner inputs, stats capture, delivery, put-away steps, then emergency respawn and the returned API.
 local capabilities = require("overhaul/lib/platform/capabilities")
+local preserveRlsFuelEngineStates = require("overhaul/lib/vehicles/fuelConditions")
 local part = {}
 
 -- Each construction shares state and helpers with that owner load.
@@ -62,7 +63,11 @@ function part.new(inputs)
         return
       end
       if stored then
-        stored.partConditions = deepcopy(res.result)
+        local conditions = deepcopy(res.result)
+        if type(stored.partConditions) == "table" then
+          conditions = preserveRlsFuelEngineStates(stored.partConditions, conditions)
+        end
+        stored.partConditions = conditions
       end
       onDone()
     end, 'getPartConditions')

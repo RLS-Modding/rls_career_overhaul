@@ -1,5 +1,6 @@
 -- Fleet save adapter: capture live conditions before writing detached business records.
 -- The save join owns its replies until completion, cancellation or a bounded timeout.
+local preserveRlsFuelEngineStates = require('overhaul/lib/vehicles/fuelConditions')
 local part = {}
 
 function part.new(inputs)
@@ -95,8 +96,12 @@ function part.new(inputs)
       and inputs.getSpawnedVehicleId(request.businessId, stored.vehicleId) == request.spawnedId
       and getObjectByID(request.spawnedId) == request.object
       and response and type(response.result) == 'table' then
-      request.snapshot.partConditions = deepcopy(response.result)
-      stored.partConditions = deepcopy(response.result)
+      local conditions = deepcopy(response.result)
+      local previous = stored.partConditions
+      if type(previous) ~= 'table' then previous = request.snapshot.partConditions end
+      conditions = preserveRlsFuelEngineStates(previous, conditions)
+      request.snapshot.partConditions = deepcopy(conditions)
+      stored.partConditions = deepcopy(conditions)
     end
     task.remaining = task.remaining - 1
     if task.remaining == 0 then finish(task) end
