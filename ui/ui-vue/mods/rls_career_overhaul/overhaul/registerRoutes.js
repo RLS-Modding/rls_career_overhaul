@@ -7,6 +7,7 @@ import coreSnapshot from "./modules/career/utils/builtinCoreUi"
 import routes from "./modules/career/routes.js"
 import { getFeatureRoutes, onFeatureRoutesChanged, routeParent } from "./modules/career/utils/uiRouteCatalog.js"
 import { runtimeRouteComponent, loadRuntimeComponent } from "./modules/career/utils/runtimeComponent.js"
+import { startRouteWarmup, stopRouteWarmup } from "./modules/career/utils/routeWarmup.js"
 
 const SOURCE = "overhaul"
 let registered = false
@@ -78,9 +79,12 @@ export function registerOverhaulRoutes() {
   for (const route of warm.filter(Boolean)) {
     loadRuntimeComponent(route.component).catch(error => console.error('[phone] shell preload failed', error))
   }
+  // Compile the remaining screens during idle time so opening them does not wait for SFC compilation.
+  startRouteWarmup()
 }
 
 export function unregisterOverhaulRoutes() {
   registered = false
+  stopRouteWarmup()
   window.bngRoutes?.remove([SOURCE])
 }

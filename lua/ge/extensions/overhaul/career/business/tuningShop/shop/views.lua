@@ -625,15 +625,16 @@ function installer.new(inputs)
     for _, part in ipairs(storedParts) do
       totalPartsValue = totalPartsValue + (part.price or part.value or 0)
     end
+    local kits = inputs.getTuningShopKits().loadBusinessKits(businessId)
     return {
       totalVehicles = #vehicleList,
       totalParts = #storedParts,
       totalPartsValue = totalPartsValue,
       activeJobsCount = #activeJobs,
       newJobsCount = #newJobs,
-      kits = inputs.getTuningShopKits().loadBusinessKits(businessId),
+      kits = kits,
       maxKitStorage = inputs.getTuningShopKits().getMaxKitStorage(businessId),
-      currentKitCount = #(inputs.getTuningShopKits().loadBusinessKits(businessId)),
+      currentKitCount = #kits,
     }
   end
 

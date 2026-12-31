@@ -101,6 +101,7 @@ local MILEAGE_RETENTION_POINTS = {
 
 local pcPartsCatalogCache = {}
 local pcPartsCatalogBadLogOnce = {}
+local pcPartsIoContexts = {}
 local vehicleCatalogProfileCache = {}
 local configInfoIndex
 local configInfosByModel
@@ -610,6 +611,7 @@ local function clearVehiclePcPartsCatalogSumCache()
   saveCatalogCache()
   table.clear(pcPartsCatalogCache)
   table.clear(pcPartsCatalogBadLogOnce)
+  table.clear(pcPartsIoContexts)
   table.clear(vehicleCatalogProfileCache)
   configInfoIndex = nil
   configInfosByModel = nil
@@ -670,10 +672,6 @@ local function getVehiclePcPartsCatalogStats(modelName, configKey, logContext)
     pcPartsCatalogCache[cacheKey] = stats
     return stats
   end
-  local ioCtx = jbeamIO.startLoading({
-    "/vehicles/" .. modelName .. "/",
-    "/vehicles/common/"
-  })
   local pcData, candidatePcPaths = readPcPartsFile(modelName, configKey)
   if not pcData then
     if firstWarning(cacheKey, "partsMissing") then
@@ -682,6 +680,14 @@ local function getVehiclePcPartsCatalogStats(modelName, configKey, logContext)
         cacheKey, tostring(logContext or "pcParts"), table.concat(candidatePcPaths, ", ")))
     end
     return rememberPcStats(cacheKey, {total = 0, highest = 0, count = 0})
+  end
+  local ioCtx = pcPartsIoContexts[modelName]
+  if not ioCtx then
+    ioCtx = jbeamIO.startLoading({
+      "/vehicles/" .. modelName .. "/",
+      "/vehicles/common/"
+    })
+    pcPartsIoContexts[modelName] = ioCtx
   end
   local valueOk, stats = pcall(sumPcPartValues, ioCtx, pcData)
   if not valueOk then
