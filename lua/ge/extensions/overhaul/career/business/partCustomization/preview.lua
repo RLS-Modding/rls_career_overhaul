@@ -1,6 +1,7 @@
 -- Business preview sessions, fuel and condition preservation, reset and required parts.
 -- Read owner inputs, replacement helpers, sessions, reset, required parts, then the returned API.
 local capabilities = require("overhaul/lib/platform/capabilities")
+local preserveRlsFuelEngineStates = require("overhaul/lib/vehicles/fuelConditions")
 local installer = {}
 
 function installer.new(inputs)
@@ -30,8 +31,10 @@ function installer.new(inputs)
         if transaction and transaction.fail then transaction.fail('Condition read failed') end
         return
       end
-      session.preview.partConditions = deepcopy(freshConditions)
-      if afterDone then afterDone(freshConditions) end
+      local expected = sharedParts.conditions.forConfig(session, config)
+      local preserved = preserveRlsFuelEngineStates(expected, deepcopy(freshConditions))
+      session.preview.partConditions = preserved
+      if afterDone then afterDone(preserved) end
     end
     if transaction and transaction.ownedBuild then
       transaction.reinitializeConditions(vehObj, sharedParts.conditions.forConfig(session, config), config,
