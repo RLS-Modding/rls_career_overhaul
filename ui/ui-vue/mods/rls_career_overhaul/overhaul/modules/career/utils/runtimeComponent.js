@@ -16,7 +16,9 @@ const pendingModules = new Map()
 const latestModules = new Map()
 const routeComponents = new Map()
 const hostComponents = new Map()
-const LOAD_TIMEOUT_MS = 20000
+// Cold route preparation can take longer than this on slow machines; a timeout
+// only stops waiting, it must never retire the request or drop its styles.
+const LOAD_TIMEOUT_MS = 120000
 
 function retireRejectedRuntimeModules() {
   // BeamNG 0.40's graph retains rejected Loading records, including children
@@ -89,7 +91,8 @@ function boundedLoad(file) {
   let timer
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => {
-      resetRuntimeComponent(file, pending)
+      // Keep the in-flight load registered: invalidating it here removes the
+      // module's injected styles, which leaves a slow-loaded screen unstyled.
       reject(new Error(`Could not load ${file}: timed out`))
     }, LOAD_TIMEOUT_MS)
   })
